@@ -1,25 +1,23 @@
 # Cibo e Vino POS (My_POS)
 
-Restaurant Point of Sale application for **Cibo e Vino** (*Cucina & Enoteca*). Currently built as a **frontend visual prototype** (React + Vite + Tailwind CSS) with light/dark themes, Staff/PIN lock screen, and static mock data to finalize the look and feel before connecting backend services.
+Restaurant Point of Sale suite for **Cibo e Vino** (*Cucina & Enoteca*).
 
-## Structure
+## Architecture
 
-- `frontend/` — React + Vite + Tailwind CSS touchscreen-friendly POS UI
-  - `src/components/PinLockScreen.jsx` — Branded Staff/PIN lock screen with on-shift roster & numeric keypad
-  - `src/components/SidebarRail.jsx` — Persistent navigation rail with Cibo e Vino mark, theme toggle, and staff lock
-  - `src/components/RegisterView.jsx` — POS Register, category bar, menu grid, and live order ticket
-  - `src/components/ModifierModal.jsx` — Dish preparation, add-ons, and kitchen allergy note modal
-  - `src/components/CheckoutModal.jsx` — Split check, gratuity presets, payment methods, and tender keypad
-  - `src/components/TablesView.jsx` — Multi-zone dining room floor plan & table inspector
-  - `src/components/OrdersView.jsx` — Active dine-in, takeout, and delivery orders queue
-  - `src/components/KitchenView.jsx` — Kitchen Display System (KDS) ticket board
-  - `src/components/OverviewView.jsx` — Shift KPIs, hourly sales chart, top items, and tender mix
-  - `src/data/mockData.js` — Static mock data ready to be swapped with backend APIs later
+- `frontend/` — **Tablet POS App** (React + Vite + Tailwind CSS, planned Capacitor Android `.apk` packaging) on port `5173`
+  - Staff/PIN lock screen, Register & live order ticket, Item Modifier & Checkout modals, Dining Room Floor Plan, Active Orders queue, Kitchen Display System (KDS), Shift Overview, Light/Dark mode.
+- `backoffice/` — **Web Back Office** (React + Vite + Tailwind CSS, desktop browser manager portal) on port `5174`
+  - Executive Dashboard, Floors & Tables Builder, Menu & Modifiers Editor, Staff/PINs & Permissions Manager, Settings & Connected Android Tablets, Light/Dark mode.
+- `backend/` — *(Upcoming)* Python FastAPI REST API + WebSockets + SQLite/PostgreSQL database.
 
 ## Running Locally
 
 ```bash
-cd frontend
-npm install
-npm run dev
+# Tablet POS UI (http://localhost:5173)
+npm --prefix frontend install
+npm --prefix frontend run dev
+
+# Web Back Office UI (http://localhost:5174)
+npm --prefix backoffice install
+npm --prefix backoffice run dev
 ```
