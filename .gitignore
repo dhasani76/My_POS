@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+
+# Build outputs
+dist/
+frontend/dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor & OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Python (for upcoming backend)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+*.db

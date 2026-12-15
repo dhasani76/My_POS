@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  --font-serif-brand: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F6F5F1;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F0EEE8;
+  --color-border-warm: #E5E2DA;
+  --color-rail: #1C1917;
+  --color-rail-hover: #292524;
+  --color-accent: #C84B31;
+  --color-accent-hover: #AE3E26;
+  --color-accent-soft: #FDF0EC;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.font-brand {
+  font-family: var(--font-serif-brand);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars for touch/desktop POS panels */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D6D3CB;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #B8B3A8;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #332F2C;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #4A4540;
+}
+
+/* Floor plan subtle dot grid in light & dark mode */
+.floor-grid-bg {
+  background-image: radial-gradient(#D8D4CA 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.dark .floor-grid-bg {
+  background-image: radial-gradient(#2D2926 1px, transparent 1px);
+  background-size: 20px 20px;
+}
