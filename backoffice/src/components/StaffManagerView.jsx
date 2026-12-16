@@ -9,26 +9,28 @@ import {
   RefreshCw,
   Check,
 } from 'lucide-react';
-import { STAFF_USERS } from '../data/mockBackofficeData';
+import { backofficeApi } from '../api';
 
 const ROLE_FILTERS = ['All', 'Manager', 'Lead Server', 'Server', 'Bartender', 'Kitchen / KDS'];
 
 const ALL_PERMISSIONS = [
-  { id: 'pos', label: 'POS Register & Tables', desc: 'Take orders, fire to kitchen, print checks' },
-  { id: 'kds', label: 'Kitchen Display (KDS)', desc: 'View & bump tickets, mark items 86’d' },
-  { id: 'discounts', label: 'Apply Discounts & Comps', desc: 'Apply promos or comp items up to 100%' },
-  { id: 'voids', label: 'Void Sent Items', desc: 'Cancel items already fired to kitchen' },
-  { id: 'cash', label: 'Cash Drawer & Closeout', desc: 'Open cash drawer and run shift closeout' },
-  { id: 'backoffice', label: 'Web Back Office Access', desc: 'Manage floors, menu items, and staff' },
+  { id: 'POS Orders', label: 'POS Register & Tables', desc: 'Take orders, fire to kitchen, print checks' },
+  { id: 'KDS Bump', label: 'Kitchen Display (KDS)', desc: 'View & bump tickets, mark items 86’d' },
+  { id: 'Discounts', label: 'Apply Discounts & Comps', desc: 'Apply promos or comp items' },
+  { id: 'Voids & Comps', label: 'Void Sent Items', desc: 'Cancel items already fired to kitchen' },
+  { id: 'Cash Drawer', label: 'Cash Drawer & Closeout', desc: 'Open cash drawer and run shift closeout' },
+  { id: 'Back Office', label: 'Web Back Office Access', desc: 'Manage floors, menu items, and staff' },
 ];
 
-export default function StaffManagerView() {
+export default function StaffManagerView({ staff, onRefresh, showToast }) {
   const [roleFilter, setRoleFilter] = useState('All');
   const [editingUser, setEditingUser] = useState(null);
 
-  const users = STAFF_USERS.filter(
+  const users = staff.filter(
     (u) => roleFilter === 'All' || u.role === roleFilter
   );
+
+  const generatePin = () => String(Math.floor(1000 + Math.random() * 9000));
 
   const openAddModal = () => {
     setEditingUser({
@@ -36,20 +38,76 @@ export default function StaffManagerView() {
       name: '',
       email: '',
       role: 'Server',
-      hourlyRate: '$17.00/hr',
+      hourly_rate: 17.0,
+      pin: generatePin(),
+      permissions: ['POS Orders', 'Split Checks'],
     });
+  };
+
+  const togglePermission = (permId) => {
+    setEditingUser((prev) => {
+      const current = prev.permissions || [];
+      const next = current.includes(permId)
+        ? current.filter((x) => x !== permId)
+        : [...current, permId];
+      return { ...prev, permissions: next };
+    });
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!editingUser || !editingUser.name.trim()) return;
+    try {
+      if (editingUser.isNew) {
+        await backofficeApi.createStaff({
+          name: editingUser.name.trim(),
+          email: editingUser.email.trim(),
+          role: editingUser.role,
+          hourly_rate: Number(editingUser.hourly_rate),
+          pin: editingUser.pin,
+          permissions: editingUser.permissions || [],
+        });
+        showToast(`Added ${editingUser.name} (PIN: ${editingUser.pin}) — synced to tablets`);
+      } else {
+        const payload = {
+          name: editingUser.name.trim(),
+          email: editingUser.email.trim(),
+          role: editingUser.role,
+          hourly_rate: Number(editingUser.hourly_rate),
+          permissions: editingUser.permissions || [],
+        };
+        if (editingUser.pin && editingUser.pin.length >= 4) {
+          payload.pin = editingUser.pin;
+        }
+        await backofficeApi.updateStaff(editingUser.id, payload);
+        showToast(`Updated ${editingUser.name}`);
+      }
+      setEditingUser(null);
+      await onRefresh();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleDelete = async (user) => {
+    try {
+      await backofficeApi.deleteStaff(user.id);
+      await onRefresh();
+      showToast(`Removed ${user.name} from active roster`);
+    } catch (err) {
+      showToast(err.message);
+    }
   };
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E2DA] bg-white px-6 py-4 dark:border-[#2B2724] dark:bg-[#1A1816]">
         <div>
           <h1 className="font-display text-xl font-bold text-stone-900 dark:text-stone-100">
             Staff, PINs &amp; Permissions
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            Add or remove Cibo e Vino team members, manage 4-digit tablet PINs, and control role access
+            Add or remove Cibo e Vino team members, manage hashed 4-digit tablet PINs, and control role access
           </p>
         </div>
 
@@ -63,7 +121,6 @@ export default function StaffManagerView() {
         </button>
       </header>
 
-      {/* Role Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E2DA] bg-[#FAF9F6] px-6 py-3 dark:border-[#2B2724] dark:bg-[#151412]">
         <div className="flex flex-wrap items-center gap-1.5">
           {ROLE_FILTERS.map((role) => {
@@ -90,7 +147,6 @@ export default function StaffManagerView() {
         </span>
       </div>
 
-      {/* Staff Table */}
       <div className="flex-1 overflow-auto p-6">
         <div className="overflow-hidden rounded-2xl border border-[#E5E2DA] bg-white shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]">
           <table className="w-full border-collapse text-left text-sm">
@@ -112,9 +168,7 @@ export default function StaffManagerView() {
                 >
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-3">
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${u.avatarTone}`}
-                      >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-xs font-bold text-amber-200 dark:bg-[#262320]">
                         {u.initials}
                       </div>
                       <div>
@@ -122,7 +176,7 @@ export default function StaffManagerView() {
                           {u.name}
                         </div>
                         <div className="text-xs text-stone-400 whitespace-nowrap">
-                          {u.email} • {u.hourlyRate}
+                          {u.email} • ${u.hourly_rate.toFixed(2)}/hr
                         </div>
                       </div>
                     </div>
@@ -140,7 +194,9 @@ export default function StaffManagerView() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setEditingUser(u)}
+                        onClick={() =>
+                          setEditingUser({ ...u, isNew: false, pin: '' })
+                        }
                         className="text-[11px] font-semibold text-[#D95D39] hover:underline cursor-pointer"
                       >
                         Reset
@@ -149,7 +205,7 @@ export default function StaffManagerView() {
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="flex flex-wrap gap-1.5">
-                      {u.permissions.map((perm) => (
+                      {(u.permissions || []).map((perm) => (
                         <span
                           key={perm}
                           className="rounded-md border border-[#E5E2DA] bg-white px-2 py-0.5 text-[11px] font-medium text-stone-600 whitespace-nowrap dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-300"
@@ -177,11 +233,13 @@ export default function StaffManagerView() {
                       {u.status}
                     </span>
                   </td>
-                  <td className="px-5 py-3.5 text-right">
+                  <td className="px-5 py-3.5 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setEditingUser(u)}
+                        onClick={() =>
+                          setEditingUser({ ...u, isNew: false, pin: '' })
+                        }
                         title="Edit Team Member"
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white text-stone-600 hover:border-[#D95D39] hover:text-[#D95D39] dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-300 cursor-pointer"
                       >
@@ -189,6 +247,7 @@ export default function StaffManagerView() {
                       </button>
                       <button
                         type="button"
+                        onClick={() => handleDelete(u)}
                         title="Remove User"
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white text-stone-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 cursor-pointer"
                       >
@@ -209,10 +268,11 @@ export default function StaffManagerView() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-4 backdrop-blur-[2px]"
           onClick={() => setEditingUser(null)}
         >
-          <div
+          <form
             role="dialog"
             aria-modal="true"
             aria-label="Edit staff member"
+            onSubmit={handleSave}
             className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E5E2DA] bg-white shadow-2xl dark:border-[#2B2724] dark:bg-[#1A1816]"
             onClick={(e) => e.stopPropagation()}
           >
@@ -224,7 +284,7 @@ export default function StaffManagerView() {
                     : `Edit ${editingUser.name}`}
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Configure tablet PIN login and POS permissions
+                  Configure hashed 4-digit tablet PIN login and POS permissions
                 </p>
               </div>
               <button
@@ -245,7 +305,11 @@ export default function StaffManagerView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue={editingUser.name}
+                    required
+                    value={editingUser.name}
+                    onChange={(e) =>
+                      setEditingUser((p) => ({ ...p, name: e.target.value }))
+                    }
                     placeholder="e.g., Chiara Esposito"
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
@@ -256,7 +320,11 @@ export default function StaffManagerView() {
                   </label>
                   <input
                     type="email"
-                    defaultValue={editingUser.email}
+                    required
+                    value={editingUser.email}
+                    onChange={(e) =>
+                      setEditingUser((p) => ({ ...p, email: e.target.value }))
+                    }
                     placeholder="chiara@ciboevino.com"
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
@@ -269,7 +337,10 @@ export default function StaffManagerView() {
                     Role
                   </label>
                   <select
-                    defaultValue={editingUser.role}
+                    value={editingUser.role}
+                    onChange={(e) =>
+                      setEditingUser((p) => ({ ...p, role: e.target.value }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 text-xs font-semibold text-stone-800 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   >
                     <option>Manager</option>
@@ -279,41 +350,68 @@ export default function StaffManagerView() {
                     <option>Kitchen / KDS</option>
                   </select>
                 </div>
-                <div className="sm:col-span-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                    Hourly Rate ($)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={editingUser.hourly_rate}
+                    onChange={(e) =>
+                      setEditingUser((p) => ({ ...p, hourly_rate: e.target.value }))
+                    }
+                    className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-sm font-bold text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
+                  />
+                </div>
+                <div>
                   <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-stone-700 dark:text-stone-300">
                     <KeyRound className="h-3.5 w-3.5 text-[#D95D39]" />
-                    4-Digit Tablet POS PIN
+                    {editingUser.isNew ? '4-Digit PIN' : 'New PIN (optional)'}
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5">
                     <input
                       type="text"
                       maxLength={4}
-                      defaultValue="4821"
-                      className="w-36 rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-sm font-bold tracking-[0.35em] text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
+                      required={editingUser.isNew}
+                      value={editingUser.pin}
+                      onChange={(e) =>
+                        setEditingUser((p) => ({
+                          ...p,
+                          pin: e.target.value.replace(/\D/g, ''),
+                        }))
+                      }
+                      placeholder={editingUser.isNew ? '4821' : 'Keep'}
+                      className="w-24 rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 font-mono text-sm font-bold tracking-widest text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                     />
                     <button
                       type="button"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E2DA] bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-300 cursor-pointer"
+                      onClick={() =>
+                        setEditingUser((p) => ({ ...p, pin: generatePin() }))
+                      }
+                      title="Generate random 4-digit PIN"
+                      className="inline-flex items-center justify-center rounded-xl border border-[#E5E2DA] bg-white px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-300 cursor-pointer"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Generate</span>
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Permissions Checklist */}
               <div>
                 <label className="mb-2 block text-xs font-semibold text-stone-700 dark:text-stone-300">
                   Permissions &amp; Overrides
                 </label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {ALL_PERMISSIONS.map((perm, idx) => {
-                    const enabled = idx < 3;
+                  {ALL_PERMISSIONS.map((perm) => {
+                    const enabled = (editingUser.permissions || []).includes(perm.id);
                     return (
-                      <div
+                      <button
                         key={perm.id}
-                        className={`flex items-start gap-2.5 rounded-xl border p-3 ${
+                        type="button"
+                        onClick={() => togglePermission(perm.id)}
+                        className={`flex items-start gap-2.5 rounded-xl border p-3 text-left cursor-pointer ${
                           enabled
                             ? 'border-[#D95D39]/50 bg-[#FDF0EC]/50 dark:bg-[#D95D39]/15'
                             : 'border-[#E5E2DA] bg-[#FAF9F6] dark:border-[#2B2724] dark:bg-[#121110]'
@@ -336,7 +434,7 @@ export default function StaffManagerView() {
                             {perm.desc}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -352,14 +450,13 @@ export default function StaffManagerView() {
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={() => setEditingUser(null)}
+                type="submit"
                 className="rounded-xl bg-[#D95D39] px-5 py-2 text-xs font-bold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] cursor-pointer"
               >
                 Save Team Member
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

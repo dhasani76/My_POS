@@ -11,11 +11,7 @@ import {
   Check,
   ChefHat,
 } from 'lucide-react';
-import {
-  MENU_CATEGORIES,
-  MENU_ITEMS_ADMIN,
-  MODIFIER_GROUPS,
-} from '../data/mockBackofficeData';
+import { backofficeApi } from '../api';
 
 const TAG_BADGE = {
   V: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70',
@@ -24,14 +20,20 @@ const TAG_BADGE = {
     'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/70',
 };
 
-export default function MenuEditorView() {
+export default function MenuEditorView({
+  categories,
+  menuItems,
+  modifierGroups,
+  onRefresh,
+  showToast,
+}) {
   const [subTab, setSubTab] = useState('items');
-  const [category, setCategory] = useState('all');
+  const [categorySlug, setCategorySlug] = useState('all');
   const [search, setSearch] = useState('');
   const [editingItem, setEditingItem] = useState(null);
 
-  const filteredItems = MENU_ITEMS_ADMIN.filter((item) => {
-    const matchCat = category === 'all' || item.categoryId === category;
+  const filteredItems = menuItems.filter((item) => {
+    const matchCat = categorySlug === 'all' || item.category_slug === categorySlug;
     const matchSearch =
       !search.trim() ||
       item.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -39,37 +41,109 @@ export default function MenuEditorView() {
     return matchCat && matchSearch;
   });
 
+  const avgMargin =
+    menuItems.length > 0
+      ? (
+          menuItems.reduce(
+            (sum, i) => sum + (i.price > 0 ? ((i.price - i.cost) / i.price) * 100 : 0),
+            0
+          ) / menuItems.length
+        ).toFixed(1)
+      : '0.0';
+
   const openNewItemModal = () => {
     setEditingItem({
       isNew: true,
       name: '',
-      sku: 'MNS-220',
-      categoryId: 'mains',
-      price: 26.0,
-      cost: 7.5,
-      prepTime: '12m',
-      station: 'Grill & Oven',
-      description: '',
-      tags: ['GF'],
-      inStock: true,
+      sku: `CV-${menuItems.length + 101}`,
+      subtitle: '',
+      category_id: categories[0]?.id || 1,
+      price: 24.0,
+      cost: 6.5,
+      prep_time: '12m',
+      station: 'Hot Line',
+      tags: ['V'],
+      in_stock: true,
+      modifier_group_ids: [],
+    });
+  };
+
+  const handleToggleStock = async (item) => {
+    try {
+      await backofficeApi.updateMenuItem(item.id, { in_stock: !item.in_stock });
+      await onRefresh();
+      showToast(
+        `${item.name} marked ${!item.in_stock ? 'In Stock' : "86'd"} — synced to tablets`
+      );
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleDeleteItem = async (item) => {
+    try {
+      await backofficeApi.deleteMenuItem(item.id);
+      await onRefresh();
+      showToast(`Deleted ${item.name}`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const handleSaveItem = async (e) => {
+    e.preventDefault();
+    if (!editingItem || !editingItem.name.trim()) return;
+    const payload = {
+      sku: editingItem.sku.trim(),
+      name: editingItem.name.trim(),
+      subtitle: editingItem.subtitle.trim(),
+      category_id: Number(editingItem.category_id),
+      price: Number(editingItem.price),
+      cost: Number(editingItem.cost),
+      prep_time: editingItem.prep_time || '10m',
+      station: editingItem.station,
+      tags: editingItem.tags || [],
+      in_stock: editingItem.in_stock,
+      modifier_group_ids: editingItem.modifier_group_ids || [],
+    };
+    try {
+      if (editingItem.isNew) {
+        await backofficeApi.createMenuItem(payload);
+        showToast(`Created "${payload.name}" — synced to POS tablets`);
+      } else {
+        await backofficeApi.updateMenuItem(editingItem.id, payload);
+        showToast(`Updated "${payload.name}" — synced to POS tablets`);
+      }
+      setEditingItem(null);
+      await onRefresh();
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const toggleModifierLink = (mgId) => {
+    setEditingItem((prev) => {
+      const current = prev.modifier_group_ids || [];
+      const next = current.includes(mgId)
+        ? current.filter((x) => x !== mgId)
+        : [...current, mgId];
+      return { ...prev, modifier_group_ids: next };
     });
   };
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E2DA] bg-white px-6 py-4 dark:border-[#2B2724] dark:bg-[#1A1816]">
         <div>
           <h1 className="font-display text-xl font-bold text-stone-900 dark:text-stone-100">
             Menu &amp; Modifiers Editor
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400">
-            Add, edit, price, and route Cibo e Vino dishes and modifier groups to POS &amp; KDS
+            Add, edit, price, and toggle 86&apos;d availability live across all POS tablets
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Sub-view Switch */}
           <div className="flex items-center rounded-xl bg-[#F0EEE8] p-1 dark:bg-[#121110]">
             <button
               type="button"
@@ -81,7 +155,7 @@ export default function MenuEditorView() {
               }`}
             >
               <UtensilsCrossed className="h-3.5 w-3.5" />
-              <span>Menu Items (12)</span>
+              <span>Menu Items ({menuItems.length})</span>
             </button>
             <button
               type="button"
@@ -93,7 +167,7 @@ export default function MenuEditorView() {
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Modifier Groups (4)</span>
+              <span>Modifier Groups ({modifierGroups.length})</span>
             </button>
           </div>
 
@@ -103,35 +177,42 @@ export default function MenuEditorView() {
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#D95D39] px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] transition-colors cursor-pointer"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>{subTab === 'items' ? 'Add Menu Item' : 'New Modifier Group'}</span>
+            <span>Add Menu Item</span>
           </button>
         </div>
       </header>
 
       {subTab === 'items' ? (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left Categories Rail */}
           <aside className="hidden lg:flex w-52 shrink-0 flex-col justify-between border-r border-[#E5E2DA] bg-[#FAF9F6] p-3.5 dark:border-[#2B2724] dark:bg-[#151412]">
             <div>
               <div className="mb-2.5 flex items-center justify-between px-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                   Categories
                 </span>
-                <button
-                  type="button"
-                  className="text-[11px] font-bold text-[#D95D39] hover:underline cursor-pointer"
-                >
-                  + Add
-                </button>
               </div>
               <div className="space-y-1">
-                {MENU_CATEGORIES.map((cat) => {
-                  const active = category === cat.id;
+                <button
+                  type="button"
+                  onClick={() => setCategorySlug('all')}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                    categorySlug === 'all'
+                      ? 'bg-white text-stone-900 shadow-2xs border border-[#E5E2DA] dark:bg-[#22201D] dark:text-stone-100 dark:border-[#34302C]'
+                      : 'text-stone-600 hover:bg-stone-200/50 dark:text-stone-400 dark:hover:bg-[#1E1C1A]'
+                  }`}
+                >
+                  <span>All Menu Items</span>
+                  <span className="font-mono text-[11px] text-stone-400">
+                    {menuItems.length}
+                  </span>
+                </button>
+                {categories.map((cat) => {
+                  const active = categorySlug === cat.slug;
                   return (
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setCategory(cat.id)}
+                      onClick={() => setCategorySlug(cat.slug)}
                       className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
                         active
                           ? 'bg-white text-stone-900 shadow-2xs border border-[#E5E2DA] dark:bg-[#22201D] dark:text-stone-100 dark:border-[#34302C]'
@@ -139,13 +220,11 @@ export default function MenuEditorView() {
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        {cat.id !== 'all' && (
-                          <GripVertical className="h-3.5 w-3.5 text-stone-300 dark:text-stone-600" />
-                        )}
+                        <GripVertical className="h-3.5 w-3.5 text-stone-300 dark:text-stone-600" />
                         <span>{cat.name}</span>
                       </span>
                       <span className="font-mono text-[11px] text-stone-400">
-                        {cat.count}
+                        {cat.item_count}
                       </span>
                     </button>
                   );
@@ -158,17 +237,15 @@ export default function MenuEditorView() {
                 Avg Food Margin
               </div>
               <div className="mt-1 font-mono text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                72.4%
+                {avgMargin}%
               </div>
               <p className="mt-0.5 text-[11px] text-stone-400">
-                Across 12 active dishes
+                Across {menuItems.length} dishes
               </p>
             </div>
           </aside>
 
-          {/* Main Items Table */}
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            {/* Search Bar */}
             <div className="flex items-center justify-between gap-4 border-b border-[#E5E2DA] bg-white/70 px-6 py-3 dark:border-[#2B2724] dark:bg-[#1A1816]/60">
               <div className="relative w-full max-w-sm">
                 <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400" />
@@ -181,11 +258,10 @@ export default function MenuEditorView() {
                 />
               </div>
               <span className="text-xs font-medium text-stone-500 dark:text-stone-400 shrink-0 tabular-nums">
-                Showing {filteredItems.length} of {MENU_ITEMS_ADMIN.length} items
+                Showing {filteredItems.length} of {menuItems.length} items
               </span>
             </div>
 
-            {/* Table Container */}
             <div className="flex-1 overflow-auto p-5">
               <div className="overflow-x-auto rounded-2xl border border-[#E5E2DA] bg-white shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]">
                 <table className="w-full border-collapse text-left text-xs">
@@ -195,15 +271,16 @@ export default function MenuEditorView() {
                       <th className="px-2.5 py-3 whitespace-nowrap">Category</th>
                       <th className="px-2.5 py-3 whitespace-nowrap">KDS Station</th>
                       <th className="px-2.5 py-3 text-right whitespace-nowrap">Price / Margin</th>
-                      <th className="px-2.5 py-3 text-center whitespace-nowrap">Status</th>
+                      <th className="px-2.5 py-3 text-center whitespace-nowrap">Status (Click)</th>
                       <th className="px-4 py-3 text-right whitespace-nowrap">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0EEE8] dark:divide-[#262320]">
                     {filteredItems.map((item) => {
-                      const margin = Math.round(
-                        ((item.price - item.cost) / item.price) * 100
-                      );
+                      const margin =
+                        item.price > 0
+                          ? Math.round(((item.price - item.cost) / item.price) * 100)
+                          : 0;
                       return (
                         <tr
                           key={item.id}
@@ -214,7 +291,7 @@ export default function MenuEditorView() {
                               <span className="text-[13px] font-semibold text-stone-900 dark:text-stone-100">
                                 {item.name}
                               </span>
-                              {item.tags.map((tag) => (
+                              {(item.tags || []).map((tag) => (
                                 <span
                                   key={tag}
                                   className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
@@ -228,14 +305,12 @@ export default function MenuEditorView() {
                             <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-stone-400">
                               <span className="font-mono shrink-0">{item.sku}</span>
                               <span>•</span>
-                              <span className="truncate">
-                                {item.description}
-                              </span>
+                              <span className="truncate">{item.subtitle}</span>
                             </div>
                           </td>
                           <td className="px-2.5 py-3 whitespace-nowrap">
                             <span className="rounded-lg bg-stone-100 px-2 py-1 text-[11px] font-semibold text-stone-700 dark:bg-[#262320] dark:text-stone-300">
-                              {item.categoryLabel}
+                              {item.category_name}
                             </span>
                           </td>
                           <td className="px-2.5 py-3 whitespace-nowrap">
@@ -253,26 +328,29 @@ export default function MenuEditorView() {
                             </div>
                           </td>
                           <td className="px-2.5 py-3 text-center whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                                item.inStock
-                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                  : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300'
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStock(item)}
+                              title="Click to toggle In Stock / 86'd"
+                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-transform active:scale-95 cursor-pointer ${
+                                item.in_stock
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300'
                               }`}
                             >
                               <span
                                 className={`h-1.5 w-1.5 rounded-full ${
-                                  item.inStock ? 'bg-emerald-500' : 'bg-rose-500'
+                                  item.in_stock ? 'bg-emerald-500' : 'bg-rose-500'
                                 }`}
                               />
-                              {item.inStock ? 'In Stock' : "86'd"}
-                            </span>
+                              {item.in_stock ? 'In Stock' : "86'd"}
+                            </button>
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => setEditingItem(item)}
+                                onClick={() => setEditingItem({ ...item, isNew: false })}
                                 title="Edit Item"
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white text-stone-600 hover:border-[#D95D39] hover:text-[#D95D39] dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-300 cursor-pointer"
                               >
@@ -280,6 +358,7 @@ export default function MenuEditorView() {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => handleDeleteItem(item)}
                                 title="Delete Item"
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E2DA] bg-white text-stone-500 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-[#2B2724] dark:bg-[#151412] dark:text-stone-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400 cursor-pointer"
                               >
@@ -297,10 +376,9 @@ export default function MenuEditorView() {
           </div>
         </div>
       ) : (
-        /* Modifier Groups Grid */
         <div className="flex-1 overflow-y-auto p-6">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            {MODIFIER_GROUPS.map((group) => (
+            {modifierGroups.map((group) => (
               <div
                 key={group.id}
                 className="rounded-2xl border border-[#E5E2DA] bg-white p-5 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]"
@@ -311,24 +389,19 @@ export default function MenuEditorView() {
                       {group.name}
                     </h3>
                     <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                      {group.rule} • Linked to {group.linkedItems} menu items
+                      {group.rule} • Linked to {group.linked_items_count} menu items
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="rounded-lg border border-[#E5E2DA] px-2.5 py-1 text-xs font-semibold text-stone-600 hover:bg-stone-50 dark:border-[#2B2724] dark:text-stone-300 dark:hover:bg-[#24211E] cursor-pointer"
-                  >
-                    Edit
-                  </button>
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {group.options.map((opt) => (
+                  {(group.options || []).map((opt) => (
                     <span
-                      key={opt}
+                      key={opt.label}
                       className="rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-1 text-xs font-medium text-stone-700 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-300"
                     >
-                      {opt}
+                      {opt.label}
+                      {opt.price > 0 ? ` (+$${opt.price.toFixed(2)})` : ''}
                     </span>
                   ))}
                 </div>
@@ -338,16 +411,17 @@ export default function MenuEditorView() {
         </div>
       )}
 
-      {/* Add / Edit Menu Item Modal Preview */}
+      {/* Add / Edit Menu Item Modal */}
       {editingItem && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/55 p-4 backdrop-blur-[2px]"
           onClick={() => setEditingItem(null)}
         >
-          <div
+          <form
             role="dialog"
             aria-modal="true"
             aria-label="Edit menu item"
+            onSubmit={handleSaveItem}
             className="w-full max-w-2xl overflow-hidden rounded-3xl border border-[#E5E2DA] bg-white shadow-2xl dark:border-[#2B2724] dark:bg-[#1A1816]"
             onClick={(e) => e.stopPropagation()}
           >
@@ -378,7 +452,11 @@ export default function MenuEditorView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue={editingItem.name}
+                    required
+                    value={editingItem.name}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({ ...p, name: e.target.value }))
+                    }
                     placeholder="e.g., Cacio e Pepe Tonnarelli"
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-stone-900 focus:border-[#D95D39] focus:outline-none dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
@@ -389,7 +467,11 @@ export default function MenuEditorView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue={editingItem.sku}
+                    required
+                    value={editingItem.sku}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({ ...p, sku: e.target.value }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-sm text-stone-900 focus:border-[#D95D39] focus:outline-none dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -401,7 +483,10 @@ export default function MenuEditorView() {
                 </label>
                 <input
                   type="text"
-                  defaultValue={editingItem.description}
+                  value={editingItem.subtitle}
+                  onChange={(e) =>
+                    setEditingItem((p) => ({ ...p, subtitle: e.target.value }))
+                  }
                   placeholder="Key ingredients, tasting notes..."
                   className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-stone-900 focus:border-[#D95D39] focus:outline-none dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                 />
@@ -413,10 +498,16 @@ export default function MenuEditorView() {
                     Category
                   </label>
                   <select
-                    defaultValue={editingItem.categoryId}
+                    value={editingItem.category_id}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({
+                        ...p,
+                        category_id: Number(e.target.value),
+                      }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 text-xs font-semibold text-stone-800 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   >
-                    {MENU_CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
+                    {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -430,7 +521,11 @@ export default function MenuEditorView() {
                   <input
                     type="number"
                     step="0.5"
-                    defaultValue={editingItem.price}
+                    min="0"
+                    value={editingItem.price}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({ ...p, price: e.target.value }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 font-mono text-sm font-bold text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -441,7 +536,11 @@ export default function MenuEditorView() {
                   <input
                     type="number"
                     step="0.1"
-                    defaultValue={editingItem.cost}
+                    min="0"
+                    value={editingItem.cost}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({ ...p, cost: e.target.value }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 font-mono text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -450,7 +549,10 @@ export default function MenuEditorView() {
                     KDS Station
                   </label>
                   <select
-                    defaultValue={editingItem.station}
+                    value={editingItem.station}
+                    onChange={(e) =>
+                      setEditingItem((p) => ({ ...p, station: e.target.value }))
+                    }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 text-xs font-semibold text-stone-800 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   >
                     <option>Grill &amp; Oven</option>
@@ -463,18 +565,19 @@ export default function MenuEditorView() {
                 </div>
               </div>
 
-              {/* Linked Modifier Groups */}
               <div>
                 <label className="mb-2 block text-xs font-semibold text-stone-700 dark:text-stone-300">
                   Attached Modifier Groups
                 </label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {MODIFIER_GROUPS.map((g, idx) => {
-                    const checked = idx < 2;
+                  {modifierGroups.map((g) => {
+                    const checked = (editingItem.modifier_group_ids || []).includes(g.id);
                     return (
-                      <div
+                      <button
                         key={g.id}
-                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                        type="button"
+                        onClick={() => toggleModifierLink(g.id)}
+                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold cursor-pointer ${
                           checked
                             ? 'border-[#D95D39] bg-[#FDF0EC]/60 text-stone-900 dark:bg-[#D95D39]/15 dark:text-stone-100'
                             : 'border-[#E5E2DA] text-stone-600 dark:border-[#2B2724] dark:text-stone-400'
@@ -490,7 +593,7 @@ export default function MenuEditorView() {
                           {checked && <Check className="h-3 w-3 stroke-[3]" />}
                         </span>
                         <span>{g.name}</span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -506,14 +609,13 @@ export default function MenuEditorView() {
                 Cancel
               </button>
               <button
-                type="button"
-                onClick={() => setEditingItem(null)}
+                type="submit"
                 className="rounded-xl bg-[#D95D39] px-5 py-2 text-xs font-bold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] cursor-pointer"
               >
                 Save Menu Item
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>

@@ -23,10 +23,13 @@ Thumbs.db
 .env.local
 .env.*.local
 
-# Python (for upcoming backend)
+# Python (for backend)
 __pycache__/
 *.py[cod]
 .venv/
+backend/.venv/
 venv/
+.pytest_cache/
 *.sqlite3
 *.db
+backend/*.db

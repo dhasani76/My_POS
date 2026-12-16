@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import {
   Save,
   Tablet,
@@ -6,12 +7,50 @@ import {
   CheckCircle2,
   Wine,
 } from 'lucide-react';
-import { CONNECTED_DEVICES } from '../data/mockBackofficeData';
+import { backofficeApi } from '../api';
 
-export default function SettingsView() {
+export default function SettingsView({ settings, devices, onRefresh, showToast }) {
+  const [name, setName] = useState('Cibo e Vino');
+  const [tagline, setTagline] = useState('Cucina & Enoteca');
+  const [address, setAddress] = useState('');
+  const [taxRatePct, setTaxRatePct] = useState('8.25');
+  const [tipPresetsStr, setTipPresetsStr] = useState('15, 18, 20, 25');
+  const [receiptFooter, setReceiptFooter] = useState('');
+
+  useEffect(() => {
+    if (!settings) return;
+    setName(settings.name);
+    setTagline(settings.tagline);
+    setAddress(settings.address);
+    setTaxRatePct((settings.tax_rate * 100).toFixed(2));
+    setTipPresetsStr((settings.tip_presets || [15, 18, 20, 25]).join(', '));
+    setReceiptFooter(settings.receipt_footer);
+  }, [settings]);
+
+  const handleSave = async () => {
+    try {
+      const parsedTips = tipPresetsStr
+        .split(',')
+        .map((s) => parseInt(s.replace(/\D/g, ''), 10))
+        .filter((n) => !Number.isNaN(n) && n >= 0);
+
+      await backofficeApi.updateSettings({
+        name,
+        tagline,
+        address,
+        tax_rate: Number(taxRatePct) / 100,
+        tip_presets: parsedTips.length > 0 ? parsedTips : [15, 18, 20, 25],
+        receipt_footer: receiptFooter,
+      });
+      await onRefresh();
+      showToast('Restaurant settings saved');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E2DA] bg-white px-6 py-4 dark:border-[#2B2724] dark:bg-[#1A1816]">
         <div>
           <h1 className="font-display text-xl font-bold text-stone-900 dark:text-stone-100">
@@ -24,6 +63,7 @@ export default function SettingsView() {
 
         <button
           type="button"
+          onClick={handleSave}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#D95D39] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] cursor-pointer"
         >
           <Save className="h-4 w-4" />
@@ -33,7 +73,6 @@ export default function SettingsView() {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Left: Restaurant Profile & Tax */}
           <div className="space-y-6 xl:col-span-7">
             <div className="rounded-2xl border border-[#E5E2DA] bg-white p-6 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]">
               <div className="flex items-center gap-3 pb-4 border-b border-[#F0EEE8] dark:border-[#262320]">
@@ -57,7 +96,8 @@ export default function SettingsView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue="Cibo e Vino"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm font-semibold text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -67,7 +107,8 @@ export default function SettingsView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue="Cucina & Enoteca"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -77,7 +118,8 @@ export default function SettingsView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue="214 Mercer Street, New York, NY 10012"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -94,18 +136,21 @@ export default function SettingsView() {
                     Sales Tax Rate (%)
                   </label>
                   <input
-                    type="text"
-                    defaultValue="8.25"
+                    type="number"
+                    step="0.01"
+                    value={taxRatePct}
+                    onChange={(e) => setTaxRatePct(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-sm font-bold text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-stone-700 dark:text-stone-300">
-                    Tip Presets
+                    Tip Presets (%)
                   </label>
                   <input
                     type="text"
-                    defaultValue="15%, 18%, 20%, 25%"
+                    value={tipPresetsStr}
+                    onChange={(e) => setTipPresetsStr(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 font-mono text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -115,7 +160,8 @@ export default function SettingsView() {
                   </label>
                   <input
                     type="text"
-                    defaultValue="Grazie mille! Follow us @ciboevino • Wine club memberships available."
+                    value={receiptFooter}
+                    onChange={(e) => setReceiptFooter(e.target.value)}
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-stone-900 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   />
                 </div>
@@ -123,10 +169,9 @@ export default function SettingsView() {
             </div>
           </div>
 
-          {/* Right: Paired Android Tablets & Printers */}
           <div className="space-y-6 xl:col-span-5">
             <div className="rounded-2xl border border-[#E5E2DA] bg-white p-6 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-bold text-stone-900 dark:text-stone-100">
                     Paired Android Tablets
@@ -137,6 +182,7 @@ export default function SettingsView() {
                 </div>
                 <button
                   type="button"
+                  onClick={() => showToast('Pairing ready on API port 8000')}
                   className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100 dark:border-[#2B2724] dark:bg-[#22201D] dark:text-stone-200 cursor-pointer"
                 >
                   <QrCode className="h-3.5 w-3.5" />
@@ -145,7 +191,7 @@ export default function SettingsView() {
               </div>
 
               <div className="mt-4 space-y-2.5">
-                {CONNECTED_DEVICES.map((d) => (
+                {devices.map((d) => (
                   <div
                     key={d.id}
                     className="flex items-center justify-between rounded-xl border border-[#F0EEE8] bg-[#FAF9F6] p-3 dark:border-[#2B2724] dark:bg-[#121110]"
@@ -157,7 +203,7 @@ export default function SettingsView() {
                           {d.name}
                         </div>
                         <div className="truncate text-[11px] text-stone-400">
-                          {d.type}
+                          {d.device_type}
                         </div>
                       </div>
                     </div>

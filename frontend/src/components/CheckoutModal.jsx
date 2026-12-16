@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   X,
   CreditCard,
@@ -11,14 +11,6 @@ import {
   Smartphone,
 } from 'lucide-react';
 
-const TIP_OPTIONS = [
-  { label: 'No Tip', pct: 0 },
-  { label: '15%', pct: 0.15 },
-  { label: '18%', pct: 0.18 },
-  { label: '20%', pct: 0.2 },
-  { label: '25%', pct: 0.25 },
-];
-
 const PAYMENT_METHODS = [
   { id: 'card', label: 'Card / Tap', icon: CreditCard },
   { id: 'cash', label: 'Cash', icon: Banknote },
@@ -28,17 +20,68 @@ const PAYMENT_METHODS = [
 
 const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'back'];
 
-export default function CheckoutModal({ open, subtotal, tax, onClose }) {
+export default function CheckoutModal({
+  open,
+  order,
+  tipPresets = [15, 18, 20, 25],
+  onCompletePayment,
+  onClose,
+}) {
   const [tipPct, setTipPct] = useState(0.18);
   const [method, setMethod] = useState('card');
   const [splitMode, setSplitMode] = useState('full');
+  const [tenderInput, setTenderInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (open) {
+      setTenderInput('');
+      setSubmitting(false);
+    }
+  }, [open]);
 
-  const baseTotal = subtotal + tax;
-  const tipAmount = subtotal * tipPct;
-  const grandTotal = baseTotal + tipAmount;
-  const displayDue = splitMode === 'equal' ? grandTotal / 3 : grandTotal;
+  if (!open || !order) return null;
+
+  const subtotal = order.subtotal || 0;
+  const discount = order.discount_amount || 0;
+  const tax = order.tax || 0;
+  const baseTotal = Math.max(0, subtotal - discount) + tax;
+  const tipAmount = Number((subtotal * tipPct).toFixed(2));
+  const grandTotal = Number((baseTotal + tipAmount).toFixed(2));
+  const guests = Math.max(1, order.guests || 1);
+  const displayDue = splitMode === 'equal' ? grandTotal / guests : grandTotal;
+
+  const tenderedNum = tenderInput ? parseFloat(tenderInput) || 0 : displayDue;
+  const changeDue = Math.max(0, tenderedNum - displayDue);
+
+  const handleKeypad = (key) => {
+    if (key === 'back') {
+      setTenderInput((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (key === '.' && tenderInput.includes('.')) return;
+    setTenderInput((prev) => (prev.length < 8 ? prev + key : prev));
+  };
+
+  const handlePay = async () => {
+    setSubmitting(true);
+    try {
+      await onCompletePayment({
+        payment_method: method,
+        tip: tipAmount,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const tipOptions = [
+    { label: 'No Tip', pct: 0 },
+    ...tipPresets.map((p) => ({ label: `${p}%`, pct: p / 100 })),
+  ];
+
+  const roundedUp10 = Math.ceil(displayDue / 10) * 10;
+  const quickCash = ['Exact', roundedUp10, roundedUp10 + 10, roundedUp10 + 50];
 
   return (
     <div
@@ -57,10 +100,10 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
           <div>
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                Cibo e Vino • Order #1048
+                Cibo e Vino • Order {order.order_number}
               </span>
               <h2 className="mt-0.5 font-display text-xl font-bold text-stone-900 dark:text-stone-100">
-                Table 04 • 3 Guests
+                {order.destination_label}
               </h2>
             </div>
 
@@ -73,7 +116,7 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
               <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-stone-200/70 p-1 dark:bg-[#121110]">
                 {[
                   { id: 'full', label: 'Full Check' },
-                  { id: 'equal', label: 'Split ÷ 3' },
+                  { id: 'equal', label: `Split ÷ ${guests}` },
                   { id: 'seat', label: 'By Seat' },
                 ].map((opt) => (
                   <button
@@ -103,8 +146,8 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
                 </span>
               </div>
               <div className="grid grid-cols-5 gap-1.5">
-                {TIP_OPTIONS.map((t) => {
-                  const active = tipPct === t.pct;
+                {tipOptions.map((t) => {
+                  const active = Math.abs(tipPct - t.pct) < 0.001;
                   return (
                     <button
                       key={t.label}
@@ -126,11 +169,17 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
             {/* Totals Summary Card */}
             <div className="mt-6 space-y-2.5 rounded-2xl border border-[#E5E2DA] bg-white p-4 text-sm dark:border-[#2B2724] dark:bg-[#1A1816]">
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
-                <span>Subtotal (5 items)</span>
+                <span>Subtotal ({order.items.length} lines)</span>
                 <span className="font-mono tabular-nums">${subtotal.toFixed(2)}</span>
               </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                  <span>Discount</span>
+                  <span className="font-mono tabular-nums">-${discount.toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
-                <span>Sales Tax (8.25%)</span>
+                <span>Sales Tax</span>
                 <span className="font-mono tabular-nums">${tax.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-stone-600 dark:text-stone-400">
@@ -139,7 +188,7 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
               </div>
               <div className="border-t border-dashed border-[#E5E2DA] dark:border-[#332F2C] pt-2.5 flex items-baseline justify-between">
                 <span className="font-semibold text-stone-900 dark:text-stone-100">
-                  {splitMode === 'equal' ? 'Per Guest (1 of 3)' : 'Total Due'}
+                  {splitMode === 'equal' ? `Per Guest (1 of ${guests})` : 'Total Due'}
                 </span>
                 <span className="font-mono text-2xl font-bold text-stone-900 dark:text-stone-50 tabular-nums">
                   ${displayDue.toFixed(2)}
@@ -214,35 +263,48 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
                   Amount Tendered
                 </span>
                 <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                  Change Due: <strong className="font-mono">$0.00</strong>
+                  Change Due:{' '}
+                  <strong className="font-mono">${changeDue.toFixed(2)}</strong>
                 </span>
               </div>
               <div className="mt-1.5 font-mono text-3xl font-bold text-stone-900 dark:text-stone-50 tabular-nums">
-                ${displayDue.toFixed(2)}
+                ${tenderInput ? tenderInput : displayDue.toFixed(2)}
               </div>
 
               <div className="mt-3 flex flex-wrap gap-2">
-                {['Exact', '$150.00', '$160.00', '$200.00'].map((pill, idx) => (
-                  <span
-                    key={pill}
-                    className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold ${
-                      idx === 0
-                        ? 'border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
-                        : 'border-[#E5E2DA] bg-white text-stone-700 dark:border-[#2B2724] dark:bg-[#1F1D1B] dark:text-stone-300'
-                    }`}
-                  >
-                    {pill}
-                  </span>
-                ))}
+                {quickCash.map((pill) => {
+                  const label = pill === 'Exact' ? 'Exact' : `$${pill.toFixed(2)}`;
+                  const isExact = pill === 'Exact';
+                  const active =
+                    (isExact && !tenderInput) ||
+                    (!isExact && tenderInput === String(pill));
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() =>
+                        setTenderInput(isExact ? '' : String(pill))
+                      }
+                      className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold cursor-pointer ${
+                        active
+                          ? 'border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900'
+                          : 'border-[#E5E2DA] bg-white text-stone-700 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#1F1D1B] dark:text-stone-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Touch Keypad Visual */}
+            {/* Working Touch Keypad */}
             <div className="mt-4 grid grid-cols-3 gap-2">
               {KEYPAD.map((key) => (
                 <button
                   key={key}
                   type="button"
+                  onClick={() => handleKeypad(key)}
                   className="flex h-11 items-center justify-center rounded-xl border border-[#E5E2DA] bg-white font-mono text-base font-semibold text-stone-800 hover:bg-stone-50 active:scale-[0.98] dark:border-[#2B2724] dark:bg-[#201E1B] dark:text-stone-100 dark:hover:bg-[#2A2724] transition cursor-pointer"
                 >
                   {key === 'back' ? (
@@ -257,11 +319,16 @@ export default function CheckoutModal({ open, subtotal, tax, onClose }) {
 
           <button
             type="button"
-            onClick={onClose}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D95D39] py-3.5 text-base font-semibold text-white shadow-lg shadow-[#D95D39]/25 hover:bg-[#C24D2B] transition-colors cursor-pointer"
+            disabled={submitting}
+            onClick={handlePay}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D95D39] py-3.5 text-base font-semibold text-white shadow-lg shadow-[#D95D39]/25 hover:bg-[#C24D2B] disabled:opacity-60 transition-colors cursor-pointer"
           >
             <CheckCircle2 className="h-5 w-5" />
-            <span>Complete Payment • ${displayDue.toFixed(2)}</span>
+            <span>
+              {submitting
+                ? 'Processing...'
+                : `Complete Payment • $${displayDue.toFixed(2)}`}
+            </span>
           </button>
         </div>
       </div>

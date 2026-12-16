@@ -10,14 +10,6 @@ import {
   Lock,
 } from 'lucide-react';
 
-const NAV_ITEMS = [
-  { id: 'register', label: 'Register', icon: UtensilsCrossed },
-  { id: 'tables', label: 'Tables', icon: LayoutGrid, badge: '11' },
-  { id: 'orders', label: 'Orders', icon: ClipboardList, badge: '6' },
-  { id: 'kitchen', label: 'Kitchen', icon: ChefHat, badge: '4', alert: true },
-  { id: 'overview', label: 'Overview', icon: BarChart3 },
-];
-
 export default function SidebarRail({
   activeView,
   onSelectView,
@@ -25,10 +17,18 @@ export default function SidebarRail({
   onToggleDarkMode,
   currentStaff,
   onLockScreen,
+  counts = { tables: 0, orders: 0, kitchen: 0 },
 }) {
+  const navItems = [
+    { id: 'register', label: 'Register', icon: UtensilsCrossed },
+    { id: 'tables', label: 'Tables', icon: LayoutGrid, badge: counts.tables > 0 ? String(counts.tables) : null },
+    { id: 'orders', label: 'Orders', icon: ClipboardList, badge: counts.orders > 0 ? String(counts.orders) : null },
+    { id: 'kitchen', label: 'Kitchen', icon: ChefHat, badge: counts.kitchen > 0 ? String(counts.kitchen) : null, alert: counts.kitchen > 0 },
+    { id: 'overview', label: 'Overview', icon: BarChart3 },
+  ];
+
   return (
     <aside className="flex h-full w-[90px] shrink-0 flex-col items-center justify-between bg-[#181412] border-r border-stone-800/80 py-4 text-stone-300 select-none">
-      {/* Top Brand Mark: Cibo e Vino */}
       <div className="flex flex-col items-center gap-5 w-full">
         <div className="flex flex-col items-center gap-1.5 px-1 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#C84B31] to-[#8C2430] text-white shadow-lg shadow-[#C84B31]/25">
@@ -39,9 +39,8 @@ export default function SidebarRail({
           </span>
         </div>
 
-        {/* Navigation Links */}
         <nav className="flex w-full flex-col items-center gap-1.5 px-2">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
             return (
@@ -78,7 +77,6 @@ export default function SidebarRail({
         </nav>
       </div>
 
-      {/* Bottom Controls: Theme Toggle, Lock Terminal, Staff Switch */}
       <div className="flex w-full flex-col items-center gap-2 px-2">
         <button
           type="button"
@@ -108,21 +106,23 @@ export default function SidebarRail({
           <span className="text-[10px] font-medium">Lock</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onLockScreen}
-          title={`${currentStaff.name} • ${currentStaff.role} (Click to switch)`}
-          className="mt-1 flex flex-col items-center gap-1 rounded-xl p-1 hover:bg-stone-800/70 transition-colors cursor-pointer"
-        >
-          <div
-            className={`flex h-10 w-10 items-center justify-center rounded-full border text-xs font-bold ${currentStaff.avatarTone}`}
+        {currentStaff && (
+          <button
+            type="button"
+            onClick={onLockScreen}
+            title={`${currentStaff.name} • ${currentStaff.role} (Click to switch)`}
+            className="mt-1 flex flex-col items-center gap-1 rounded-xl p-1 hover:bg-stone-800/70 transition-colors cursor-pointer"
           >
-            {currentStaff.initials}
-          </div>
-          <span className="text-[10px] font-medium text-stone-400 truncate max-w-[74px]">
-            {currentStaff.shortName.split(' ')[0]}
-          </span>
-        </button>
+            <div
+              className={`flex h-10 w-10 items-center justify-center rounded-full border text-xs font-bold ${currentStaff.avatar_tone}`}
+            >
+              {currentStaff.initials}
+            </div>
+            <span className="text-[10px] font-medium text-stone-400 truncate max-w-[74px]">
+              {currentStaff.short_name.split(' ')[0]}
+            </span>
+          </button>
+        )}
       </div>
     </aside>
   );

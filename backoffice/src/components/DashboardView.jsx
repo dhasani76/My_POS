@@ -9,29 +9,70 @@ import {
   CheckCircle2,
   Plus,
 } from 'lucide-react';
-import {
-  CONNECTED_DEVICES,
-  RECENT_ACTIVITY,
-} from '../data/mockBackofficeData';
 
-const KPIS = [
-  { label: 'Today’s Net Sales', value: '$4,892.40', delta: '+14.2%', sub: '86 completed checks' },
-  { label: 'Floors & Capacity', value: '3 Floors • 82 Seats', delta: '21 Tables', sub: 'Main, Patio & Bar' },
-  { label: 'Published Menu Items', value: '12 Items', delta: '1 86’d', sub: '5 categories • 4 mod groups' },
-  { label: 'Active Staff Roster', value: '6 Members', delta: '5 On Shift', sub: 'PIN login enabled' },
-];
+function timeAgo(iso) {
+  if (!iso) return 'Just now';
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
 
-export default function DashboardView({ onNavigate }) {
+export default function DashboardView({
+  floors,
+  menuItems,
+  staff,
+  devices,
+  activity,
+  dailySales,
+  onNavigate,
+}) {
+  const totalTables = floors.reduce((s, f) => s + f.table_count, 0);
+  const totalSeats = floors.reduce((s, f) => s + f.total_seats, 0);
+  const outOfStockCount = menuItems.filter((i) => !i.in_stock).length;
+  const onShiftCount = staff.filter((u) => u.status === 'On Shift').length;
+
+  const kpis = [
+    {
+      label: 'Today’s Gross Sales',
+      value: `$${(dailySales?.gross_sales || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`,
+      delta: `${dailySales?.orders_count || 0} orders`,
+      sub: `Avg check $${(dailySales?.avg_check || 0).toFixed(2)}`,
+    },
+    {
+      label: 'Floors & Capacity',
+      value: `${floors.length} Floors • ${totalSeats} Seats`,
+      delta: `${totalTables} Tables`,
+      sub: floors.map((f) => f.name).join(', ') || 'No floors yet',
+    },
+    {
+      label: 'Published Menu Items',
+      value: `${menuItems.length} Items`,
+      delta: `${outOfStockCount} 86’d`,
+      sub: 'Live synced with POS tablets',
+    },
+    {
+      label: 'Active Staff Roster',
+      value: `${staff.length} Members`,
+      delta: `${onShiftCount} On Shift`,
+      sub: '4-digit PIN login enabled',
+    },
+  ];
+
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Top Bar */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E2DA] bg-white px-8 py-5 dark:border-[#2B2724] dark:bg-[#1A1816]">
         <div>
           <h1 className="font-display text-2xl font-bold text-stone-900 dark:text-stone-100">
             Back Office Overview
           </h1>
           <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
-            Manage Cibo e Vino floor layouts, menus, staff access, and connected Android tablets
+            Manage Cibo e Vino floor layouts, menus, staff access, reports, and connected Android tablets
           </p>
         </div>
 
@@ -50,25 +91,23 @@ export default function DashboardView({ onNavigate }) {
             className="inline-flex items-center gap-2 rounded-xl bg-[#D95D39] px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] transition-colors cursor-pointer"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>New Menu Item</span>
+            <span>Manage Menu</span>
           </button>
         </div>
       </header>
 
-      {/* Main Content */}
       <div className="flex-1 overflow-y-auto p-8 space-y-6">
-        {/* KPI Row */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {KPIS.map((kpi) => (
+          {kpis.map((kpi) => (
             <div
               key={kpi.label}
               className="rounded-2xl border border-[#E5E2DA] bg-white p-5 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816]"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-stone-500 dark:text-stone-400">
                   {kpi.label}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <span className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                   <TrendingUp className="h-3 w-3" />
                   {kpi.delta}
                 </span>
@@ -76,14 +115,13 @@ export default function DashboardView({ onNavigate }) {
               <div className="mt-2.5 font-display text-2xl font-bold text-stone-900 dark:text-stone-50 tabular-nums">
                 {kpi.value}
               </div>
-              <p className="mt-1 text-xs text-stone-400 dark:text-stone-500">
+              <p className="mt-1 text-xs text-stone-400 dark:text-stone-500 truncate">
                 {kpi.sub}
               </p>
             </div>
           ))}
         </div>
 
-        {/* Quick Management Modules */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {[
             {
@@ -97,7 +135,7 @@ export default function DashboardView({ onNavigate }) {
             {
               id: 'menu',
               title: 'Menu & Modifiers Editor',
-              desc: 'Add dishes, adjust prices, manage 86’d stock, KDS stations, and add-ons.',
+              desc: 'Add dishes, adjust prices, toggle 86’d stock, KDS stations, and add-ons.',
               cta: 'Manage Menu',
               icon: UtensilsCrossed,
               accent: 'bg-[#FDF0EC] text-[#C24D2B] dark:bg-[#D95D39]/20 dark:text-[#F48A69]',
@@ -142,9 +180,7 @@ export default function DashboardView({ onNavigate }) {
           })}
         </div>
 
-        {/* Bottom 2-Column Row: Connected Android Tablets + Activity Log */}
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-          {/* Connected Tablets */}
           <div className="rounded-2xl border border-[#E5E2DA] bg-white p-6 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816] xl:col-span-7">
             <div className="flex items-center justify-between">
               <div>
@@ -152,7 +188,7 @@ export default function DashboardView({ onNavigate }) {
                   Connected Android Tablets &amp; KDS
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-stone-400">
-                  Changes saved here sync live to every floor tablet
+                  Changes saved here sync live over WebSockets to every floor tablet
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800/70 dark:text-emerald-300">
@@ -162,7 +198,7 @@ export default function DashboardView({ onNavigate }) {
             </div>
 
             <div className="mt-4 divide-y divide-[#F0EEE8] dark:divide-[#262320]">
-              {CONNECTED_DEVICES.map((dev) => (
+              {devices.map((dev) => (
                 <div
                   key={dev.id}
                   className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-0"
@@ -176,7 +212,7 @@ export default function DashboardView({ onNavigate }) {
                         {dev.name}
                       </div>
                       <div className="truncate text-xs text-stone-500 dark:text-stone-400">
-                        {dev.type} • {dev.appVersion}
+                        {dev.device_type} • {dev.app_version}
                       </div>
                     </div>
                   </div>
@@ -186,7 +222,7 @@ export default function DashboardView({ onNavigate }) {
                       {dev.status}
                     </span>
                     <div className="mt-0.5 font-mono text-[11px] text-stone-400">
-                      Synced {dev.lastSync}
+                      Synced {timeAgo(dev.last_seen)}
                     </div>
                   </div>
                 </div>
@@ -194,22 +230,21 @@ export default function DashboardView({ onNavigate }) {
             </div>
           </div>
 
-          {/* Activity Feed */}
           <div className="rounded-2xl border border-[#E5E2DA] bg-white p-6 shadow-2xs dark:border-[#2B2724] dark:bg-[#1A1816] xl:col-span-5">
             <h2 className="font-display text-base font-bold text-stone-900 dark:text-stone-100">
               Recent Back Office Changes
             </h2>
             <p className="text-xs text-stone-500 dark:text-stone-400">
-              Audit trail across menus, floor layouts, and users
+              Live database audit trail
             </p>
 
             <div className="mt-5 space-y-4">
-              {RECENT_ACTIVITY.map((entry) => (
+              {activity.slice(0, 6).map((entry) => (
                 <div key={entry.id} className="flex items-start gap-3">
                   <span className="mt-1 h-2 w-2 rounded-full bg-[#D95D39] shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-stone-800 dark:text-stone-200 leading-relaxed">
-                      <span className="font-bold">{entry.user}</span> {entry.action}
+                      <span className="font-bold">{entry.user_name}</span> {entry.action}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-[11px] text-stone-400 dark:text-stone-500">
                       <span className="rounded bg-stone-100 px-1.5 py-0.5 font-medium text-stone-600 dark:bg-[#24211E] dark:text-stone-300">
@@ -217,7 +252,7 @@ export default function DashboardView({ onNavigate }) {
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3 w-3" />
-                        {entry.time}
+                        {timeAgo(entry.created_at)}
                       </span>
                     </div>
                   </div>

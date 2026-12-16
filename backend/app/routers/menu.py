@@ -1,0 +1,258 @@
+import json
+import re
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from ..database import get_db
+from ..models import ActivityLog, MenuCategory, MenuItem, ModifierGroup
+from ..schemas import (
+    CategoryCreate,
+    CategoryOut,
+    MenuItemCreate,
+    MenuItemOut,
+    MenuItemUpdate,
+    ModifierGroupCreate,
+    ModifierGroupOut,
+    ModifierGroupUpdate,
+    ModifierOption,
+)
+from ..ws import ws_manager
+
+router = APIRouter(prefix="/api/menu", tags=["Menu & Modifiers"])
+
+
+def slugify(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "category"
+
+
+def serialize_item(mi: MenuItem) -> MenuItemOut:
+    return MenuItemOut(
+        id=mi.id,
+        sku=mi.sku,
+        name=mi.name,
+        subtitle=mi.subtitle,
+        category_id=mi.category_id,
+        category_slug=mi.category.slug if mi.category else "",
+        category_name=mi.category.name if mi.category else "",
+        report_group=mi.category.report_group if mi.category else "mains",
+        price=mi.price,
+        cost=mi.cost,
+        prep_time=mi.prep_time,
+        station=mi.station,
+        tags=json.loads(mi.tags_json or "[]"),
+        accent=mi.accent,
+        badge_color=mi.badge_color,
+        code=mi.code,
+        in_stock=mi.in_stock,
+        stock_note=mi.stock_note,
+        popular=mi.popular,
+        modifier_group_ids=[mg.id for mg in mi.modifier_groups],
+    )
+
+
+def serialize_modifier_group(mg: ModifierGroup) -> ModifierGroupOut:
+    raw = json.loads(mg.options_json or "[]")
+    opts = [ModifierOption(**o) for o in raw]
+    return ModifierGroupOut(
+        id=mg.id,
+        name=mg.name,
+        rule=mg.rule,
+        required=mg.required,
+        multi_select=mg.multi_select,
+        options=opts,
+        linked_items_count=len(mg.items),
+    )
+
+
+@router.get("/categories", response_model=list[CategoryOut])
+def list_categories(db: Session = Depends(get_db)):
+    cats = db.query(MenuCategory).order_by(MenuCategory.sort_order, MenuCategory.id).all()
+    return [
+        CategoryOut(
+            id=c.id,
+            slug=c.slug,
+            name=c.name,
+            report_group=c.report_group,
+            sort_order=c.sort_order,
+            item_count=len(c.items),
+        )
+        for c in cats
+    ]
+
+
+@router.post("/categories", response_model=CategoryOut, status_code=201)
+async def create_category(payload: CategoryCreate, db: Session = Depends(get_db)):
+    base = slugify(payload.name)
+    slug = base
+    n = 2
+    while db.query(MenuCategory).filter(MenuCategory.slug == slug).first():
+        slug = f"{base}-{n}"
+        n += 1
+    cat = MenuCategory(
+        slug=slug,
+        name=payload.name.strip(),
+        report_group=payload.report_group,
+        sort_order=db.query(MenuCategory).count() + 1,
+    )
+    db.add(cat)
+    db.add(ActivityLog(user_name="Manager", action=f"Added menu category {cat.name}", target="Menu Editor"))
+    db.commit()
+    db.refresh(cat)
+    await ws_manager.broadcast("menu_updated", {"category_id": cat.id})
+    return CategoryOut(
+        id=cat.id,
+        slug=cat.slug,
+        name=cat.name,
+        report_group=cat.report_group,
+        sort_order=cat.sort_order,
+        item_count=0,
+    )
+
+
+@router.get("/items", response_model=list[MenuItemOut])
+def list_menu_items(category_slug: str | None = None, db: Session = Depends(get_db)):
+    query = db.query(MenuItem)
+    if category_slug and category_slug not in ("all", "popular"):
+        query = query.join(MenuCategory).filter(MenuCategory.slug == category_slug)
+    elif category_slug == "popular":
+        query = query.filter(MenuItem.popular.is_(True))
+    items = query.order_by(MenuItem.id).all()
+    return [serialize_item(mi) for mi in items]
+
+
+@router.post("/items", response_model=MenuItemOut, status_code=201)
+async def create_menu_item(payload: MenuItemCreate, db: Session = Depends(get_db)):
+    cat = db.query(MenuCategory).filter(MenuCategory.id == payload.category_id).first()
+    if not cat:
+        raise HTTPException(status_code=404, detail="Category not found")
+    if db.query(MenuItem).filter(MenuItem.sku == payload.sku.strip()).first():
+        raise HTTPException(status_code=409, detail=f"SKU '{payload.sku}' already exists")
+
+    words = payload.name.strip().split()
+    auto_code = (words[0][0] + (words[1][0] if len(words) > 1 else words[0][1:2])).upper()
+
+    mi = MenuItem(
+        sku=payload.sku.strip(),
+        name=payload.name.strip(),
+        subtitle=payload.subtitle.strip(),
+        category_id=payload.category_id,
+        price=payload.price,
+        cost=payload.cost,
+        prep_time=payload.prep_time,
+        station=payload.station,
+        tags_json=json.dumps(payload.tags),
+        accent=payload.accent,
+        badge_color=payload.badge_color,
+        code=(payload.code or auto_code)[:4].upper(),
+        in_stock=payload.in_stock,
+        stock_note=payload.stock_note,
+        popular=payload.popular,
+    )
+    if payload.modifier_group_ids:
+        mi.modifier_groups = (
+            db.query(ModifierGroup).filter(ModifierGroup.id.in_(payload.modifier_group_ids)).all()
+        )
+    db.add(mi)
+    db.add(ActivityLog(user_name="Manager", action=f"Added menu item {mi.name} (${mi.price:.2f})", target="Menu Editor"))
+    db.commit()
+    db.refresh(mi)
+    await ws_manager.broadcast("menu_updated", {"menu_item_id": mi.id})
+    return serialize_item(mi)
+
+
+@router.patch("/items/{item_id}", response_model=MenuItemOut)
+async def update_menu_item(item_id: int, payload: MenuItemUpdate, db: Session = Depends(get_db)):
+    mi = db.query(MenuItem).filter(MenuItem.id == item_id).first()
+    if not mi:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+
+    if payload.sku is not None and payload.sku.strip() != mi.sku:
+        if db.query(MenuItem).filter(MenuItem.sku == payload.sku.strip()).first():
+            raise HTTPException(status_code=409, detail="SKU already exists")
+        mi.sku = payload.sku.strip()
+    if payload.name is not None:
+        mi.name = payload.name.strip()
+    if payload.subtitle is not None:
+        mi.subtitle = payload.subtitle.strip()
+    if payload.category_id is not None:
+        mi.category_id = payload.category_id
+    if payload.price is not None:
+        mi.price = payload.price
+    if payload.cost is not None:
+        mi.cost = payload.cost
+    if payload.prep_time is not None:
+        mi.prep_time = payload.prep_time
+    if payload.station is not None:
+        mi.station = payload.station
+    if payload.tags is not None:
+        mi.tags_json = json.dumps(payload.tags)
+    if payload.in_stock is not None:
+        mi.in_stock = payload.in_stock
+    if payload.stock_note is not None:
+        mi.stock_note = payload.stock_note or None
+    if payload.popular is not None:
+        mi.popular = payload.popular
+    if payload.modifier_group_ids is not None:
+        mi.modifier_groups = (
+            db.query(ModifierGroup).filter(ModifierGroup.id.in_(payload.modifier_group_ids)).all()
+        )
+
+    db.add(ActivityLog(user_name="Manager", action=f"Updated menu item {mi.name}", target="Menu Editor"))
+    db.commit()
+    db.refresh(mi)
+    await ws_manager.broadcast("menu_updated", {"menu_item_id": mi.id})
+    return serialize_item(mi)
+
+
+@router.delete("/items/{item_id}", status_code=204)
+async def delete_menu_item(item_id: int, db: Session = Depends(get_db)):
+    mi = db.query(MenuItem).filter(MenuItem.id == item_id).first()
+    if not mi:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+    name = mi.name
+    db.delete(mi)
+    db.add(ActivityLog(user_name="Manager", action=f"Deleted menu item {name}", target="Menu Editor"))
+    db.commit()
+    await ws_manager.broadcast("menu_updated", {"menu_item_id": item_id, "deleted": True})
+
+
+@router.get("/modifiers", response_model=list[ModifierGroupOut])
+def list_modifier_groups(db: Session = Depends(get_db)):
+    groups = db.query(ModifierGroup).order_by(ModifierGroup.id).all()
+    return [serialize_modifier_group(g) for g in groups]
+
+
+@router.post("/modifiers", response_model=ModifierGroupOut, status_code=201)
+async def create_modifier_group(payload: ModifierGroupCreate, db: Session = Depends(get_db)):
+    mg = ModifierGroup(
+        name=payload.name.strip(),
+        rule=payload.rule,
+        required=payload.required,
+        multi_select=payload.multi_select,
+        options_json=json.dumps([o.model_dump() for o in payload.options]),
+    )
+    db.add(mg)
+    db.commit()
+    db.refresh(mg)
+    await ws_manager.broadcast("menu_updated", {"modifier_group_id": mg.id})
+    return serialize_modifier_group(mg)
+
+
+@router.patch("/modifiers/{group_id}", response_model=ModifierGroupOut)
+async def update_modifier_group(group_id: int, payload: ModifierGroupUpdate, db: Session = Depends(get_db)):
+    mg = db.query(ModifierGroup).filter(ModifierGroup.id == group_id).first()
+    if not mg:
+        raise HTTPException(status_code=404, detail="Modifier group not found")
+    if payload.name is not None:
+        mg.name = payload.name.strip()
+    if payload.rule is not None:
+        mg.rule = payload.rule
+    if payload.required is not None:
+        mg.required = payload.required
+    if payload.multi_select is not None:
+        mg.multi_select = payload.multi_select
+    if payload.options is not None:
+        mg.options_json = json.dumps([o.model_dump() for o in payload.options])
+    db.commit()
+    db.refresh(mg)
+    await ws_manager.broadcast("menu_updated", {"modifier_group_id": mg.id})
+    return serialize_modifier_group(mg)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Wine,
   Delete,
@@ -9,24 +9,62 @@ import {
   Coffee,
   Check,
   Wifi,
-  ArrowRight,
+  AlertCircle,
 } from 'lucide-react';
-import { STAFF_MEMBERS } from '../data/mockData';
+import { posApi } from '../api';
 
 const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'];
 
 export default function PinLockScreen({
+  roster,
   currentStaff,
+  activeTablesCount,
   onUnlock,
+  onRefreshRoster,
   darkMode,
   onToggleDarkMode,
 }) {
   const [selectedStaff, setSelectedStaff] = useState(
-    currentStaff || STAFF_MEMBERS[0]
+    currentStaff || roster[0] || null
   );
   const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedStaff && roster.length > 0) {
+      setSelectedStaff(currentStaff || roster[0]);
+    } else if (selectedStaff && roster.length > 0) {
+      const updated = roster.find((m) => m.id === selectedStaff.id);
+      if (updated) setSelectedStaff(updated);
+    }
+  }, [roster, currentStaff, selectedStaff]);
+
+  const submitPin = async (enteredPin) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const staff = await posApi.pinLogin(enteredPin, selectedStaff?.id ?? null);
+      setPin('');
+      onUnlock(staff);
+    } catch (err) {
+      setError(err.message || 'Invalid PIN');
+      setPin('');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleKeyPress = (key) => {
+    if (submitting) return;
+    setError('');
     if (key === 'clear') {
       setPin('');
       return;
@@ -41,18 +79,50 @@ export default function PinLockScreen({
     setPin(nextPin);
 
     if (nextPin.length === 4) {
-      setTimeout(() => {
-        onUnlock(selectedStaff);
-        setPin('');
-      }, 180);
+      setTimeout(() => submitPin(nextPin), 120);
     }
   };
+
+  const handleTimeclock = async (action) => {
+    if (!selectedStaff) return;
+    setError('');
+    setNotice('');
+    try {
+      const res = await posApi.timeclock(selectedStaff.id, action);
+      setNotice(
+        res.status === 'clocked_in'
+          ? `${selectedStaff.short_name} clocked in`
+          : res.status === 'clocked_out'
+          ? `${selectedStaff.short_name} clocked out`
+          : res.status === 'on_break'
+          ? `${selectedStaff.short_name} started break`
+          : res.status === 'on_shift'
+          ? `${selectedStaff.short_name} back on shift`
+          : `${selectedStaff.short_name} is already clocked in`
+      );
+      onRefreshRoster?.();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const timeStr = now.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const [clockPart, ampmPart] = timeStr.split(' ');
+  const dateStr = now.toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const onShiftCount = roster.filter((r) => r.status === 'On Shift').length;
 
   return (
     <div className="grid h-screen w-screen grid-cols-1 overflow-hidden bg-[#F6F5F1] text-[#1C1917] dark:bg-[#121110] dark:text-[#F5F3EF] lg:grid-cols-12">
       {/* LEFT PANEL: CIBO E VINO BRANDING & ON-SHIFT STAFF */}
       <section className="relative flex flex-col justify-between overflow-hidden bg-[#181412] p-8 text-stone-100 lg:col-span-7 lg:p-12">
-        {/* Ambient warm wine & terracotta glow */}
         <div
           className="pointer-events-none absolute -top-28 -left-24 h-96 w-96 rounded-full opacity-25 blur-3xl"
           style={{
@@ -86,7 +156,7 @@ export default function PinLockScreen({
 
           <div className="hidden sm:flex items-center gap-2 rounded-full border border-stone-700/70 bg-stone-900/60 px-3.5 py-1.5 text-xs font-medium text-stone-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>Dinner Service</span>
+            <span>Live API Connected</span>
           </div>
         </div>
 
@@ -94,25 +164,29 @@ export default function PinLockScreen({
         <div className="relative z-10 my-8 flex flex-col gap-8">
           <div>
             <div className="font-mono text-5xl font-bold tracking-tight text-white tabular-nums sm:text-6xl">
-              7:28 <span className="text-2xl font-medium text-stone-400">PM</span>
+              {clockPart}{' '}
+              <span className="text-2xl font-medium text-stone-400">
+                {ampmPart}
+              </span>
             </div>
             <p className="mt-2 text-sm text-stone-400">
-              Tuesday, December 15 • 11 Active Tables • Avg Kitchen Ticket 11m
+              {dateStr} • {activeTablesCount} Active Tables • {onShiftCount} Staff On Shift
             </p>
           </div>
 
-          {/* On-Shift Team Selector */}
           <div>
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-widest text-stone-400">
                 Select Staff Member
               </span>
-              <span className="text-xs text-stone-500">4 clocked in</span>
+              <span className="text-xs text-stone-500">
+                {onShiftCount} clocked in
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {STAFF_MEMBERS.map((member) => {
-                const isSelected = selectedStaff.id === member.id;
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 max-h-[290px] overflow-y-auto pr-1">
+              {roster.map((member) => {
+                const isSelected = selectedStaff?.id === member.id;
                 return (
                   <button
                     key={member.id}
@@ -120,6 +194,8 @@ export default function PinLockScreen({
                     onClick={() => {
                       setSelectedStaff(member);
                       setPin('');
+                      setError('');
+                      setNotice('');
                     }}
                     className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition-all cursor-pointer ${
                       isSelected
@@ -129,7 +205,7 @@ export default function PinLockScreen({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${member.avatarTone}`}
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${member.avatar_tone}`}
                       >
                         {member.initials}
                       </div>
@@ -165,15 +241,16 @@ export default function PinLockScreen({
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-stone-800 pt-5 text-xs text-stone-400">
           <div className="flex items-center gap-2">
             <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Terminal #02 • Main Dining Station</span>
+            <span>Terminal #02 • FastAPI Live Sync</span>
           </div>
-          <span className="font-mono text-stone-500">v0.1 UI Prototype</span>
+          <span className="font-mono text-stone-500">
+            Dev PINs: Sofia 1111 • Elena 2222 • Marco 3333 • Luca 4444
+          </span>
         </div>
       </section>
 
       {/* RIGHT PANEL: STAFF PIN PAD */}
       <section className="relative flex flex-col items-center justify-center p-6 sm:p-10 lg:col-span-5">
-        {/* Top-Right Theme Toggle */}
         <div className="absolute top-6 right-6 flex items-center gap-2">
           <button
             type="button"
@@ -194,31 +271,35 @@ export default function PinLockScreen({
           </button>
         </div>
 
-        {/* Centered PIN Card */}
         <div className="w-full max-w-[360px]">
-          {/* Selected User Chip */}
           <div className="flex flex-col items-center text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1C1917] text-base font-bold text-amber-200 shadow-md dark:bg-[#26221F] dark:border dark:border-[#36312D]">
-              {selectedStaff.initials}
+              {selectedStaff?.initials || 'CV'}
             </div>
             <h1 className="mt-3.5 font-display text-xl font-bold text-stone-900 dark:text-stone-50">
-              {selectedStaff.name}
+              {selectedStaff?.name || 'Staff Sign In'}
             </h1>
             <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-stone-500 dark:text-stone-400">
               <Lock className="h-3 w-3" />
-              <span>{selectedStaff.role} • Enter 4-digit PIN</span>
+              <span>
+                {selectedStaff
+                  ? `${selectedStaff.role} • ${selectedStaff.status}`
+                  : 'Enter 4-digit PIN'}
+              </span>
             </p>
           </div>
 
           {/* 4-Dot PIN Indicator */}
-          <div className="my-7 flex items-center justify-center gap-4">
+          <div className="my-6 flex items-center justify-center gap-4">
             {[0, 1, 2, 3].map((idx) => {
               const filled = idx < pin.length;
               return (
                 <div
                   key={idx}
                   className={`flex h-4 w-4 items-center justify-center rounded-full border-2 transition-all duration-150 ${
-                    filled
+                    error
+                      ? 'border-rose-500 bg-rose-500/20'
+                      : filled
                       ? 'scale-110 border-[#D95D39] bg-[#D95D39] shadow-sm shadow-[#D95D39]/40'
                       : 'border-stone-300 bg-transparent dark:border-stone-600'
                   }`}
@@ -227,7 +308,21 @@ export default function PinLockScreen({
             })}
           </div>
 
-          {/* Tactile Numeric Keypad */}
+          {error && (
+            <div className="mb-4 flex items-center justify-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:border-rose-800/70 dark:text-rose-300">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {notice && !error && (
+            <div className="mb-4 flex items-center justify-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:border-emerald-800/70 dark:text-emerald-300">
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span>{notice}</span>
+            </div>
+          )}
+
+          {/* Numeric Keypad */}
           <div className="grid grid-cols-3 gap-3">
             {PIN_KEYS.map((key) => {
               const isAction = key === 'clear' || key === 'back';
@@ -235,6 +330,7 @@ export default function PinLockScreen({
                 <button
                   key={key}
                   type="button"
+                  disabled={submitting}
                   onClick={() => handleKeyPress(key)}
                   className={`flex h-16 items-center justify-center rounded-2xl border font-mono text-xl font-semibold transition-all active:scale-[0.96] cursor-pointer select-none ${
                     isAction
@@ -254,36 +350,37 @@ export default function PinLockScreen({
             })}
           </div>
 
-          {/* Secondary Timeclock & Demo Unlock Actions */}
+          {/* Live Timeclock Actions */}
           <div className="mt-6 grid grid-cols-2 gap-2.5">
             <button
               type="button"
+              onClick={() =>
+                handleTimeclock(
+                  selectedStaff?.status === 'Off Duty' ? 'clock_in' : 'clock_out'
+                )
+              }
               className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E2DA] bg-white py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#1B1917] dark:text-stone-300 dark:hover:bg-[#24211E] transition-colors cursor-pointer"
             >
               <Clock className="h-3.5 w-3.5 text-stone-400" />
-              <span>Clock In / Out</span>
+              <span>
+                {selectedStaff?.status === 'Off Duty' ? 'Clock In' : 'Clock Out'}
+              </span>
             </button>
             <button
               type="button"
+              onClick={() =>
+                handleTimeclock(
+                  selectedStaff?.status === 'On Break' ? 'end_break' : 'start_break'
+                )
+              }
               className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E2DA] bg-white py-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#1B1917] dark:text-stone-300 dark:hover:bg-[#24211E] transition-colors cursor-pointer"
             >
               <Coffee className="h-3.5 w-3.5 text-stone-400" />
-              <span>Start Break</span>
+              <span>
+                {selectedStaff?.status === 'On Break' ? 'End Break' : 'Start Break'}
+              </span>
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => onUnlock(selectedStaff)}
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#D95D39] py-3 text-sm font-semibold text-white shadow-md shadow-[#D95D39]/25 hover:bg-[#C24D2B] transition-colors cursor-pointer"
-          >
-            <span>Unlock as {selectedStaff.shortName}</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-
-          <p className="mt-3 text-center text-[11px] text-stone-400 dark:text-stone-500">
-            UI Preview — enter any 4 digits or tap Unlock above
-          </p>
         </div>
       </section>
     </div>
