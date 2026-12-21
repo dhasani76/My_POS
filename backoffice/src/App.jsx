@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Sidebar from './components/Sidebar';
 import DashboardView from './components/DashboardView';
 import FloorBuilderView from './components/FloorBuilderView';
+import CategoriesView from './components/CategoriesView';
 import MenuEditorView from './components/MenuEditorView';
 import StaffManagerView from './components/StaffManagerView';
 import ReportsView from './components/ReportsView';
@@ -80,6 +81,7 @@ export default function App() {
         onToggleDarkMode={() => setDarkMode((d) => !d)}
         counts={{
           floors: floors.length,
+          categories: categories.length,
           menu: menuItems.length,
           staff: staff.length,
           devices: devices.length,
@@ -111,6 +113,14 @@ export default function App() {
         {activeView === 'floors' && (
           <FloorBuilderView
             floors={floors}
+            onRefresh={loadAll}
+            showToast={showToast}
+          />
+        )}
+        {activeView === 'categories' && (
+          <CategoriesView
+            categories={categories}
+            settings={settings}
             onRefresh={loadAll}
             showToast={showToast}
           />

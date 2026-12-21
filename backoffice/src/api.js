@@ -42,6 +42,15 @@ export const backofficeApi = {
   getCategories: () => request('/api/menu/categories'),
   createCategory: (payload) =>
     request('/api/menu/categories', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCategory: (id, payload) =>
+    request(`/api/menu/categories/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteCategory: (id) =>
+    request(`/api/menu/categories/${id}`, { method: 'DELETE' }),
+  reorderCategories: (payload) =>
+    request('/api/menu/categories/reorder', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getMenuItems: () => request('/api/menu/items'),
   createMenuItem: (payload) =>
     request('/api/menu/items', { method: 'POST', body: JSON.stringify(payload) }),

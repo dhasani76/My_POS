@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from .database import Base, SessionLocal, engine
+from .database import Base, SessionLocal, engine, ensure_sqlite_migrations
 from .routers import auth, floors, kds, menu, orders, reports, settings, staff
 from .seed import seed_database
 from .ws import ws_manager
@@ -10,6 +10,7 @@ from .ws import ws_manager
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_sqlite_migrations()
     db = SessionLocal()
     try:
         seed_database(db)

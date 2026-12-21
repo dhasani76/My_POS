@@ -165,17 +165,23 @@ def seed_database(db: Session) -> None:
         table_map[code] = tbl
     db.flush()
 
-    # 5. Menu Categories
+    # 5. Menu Categories (slug, name, report_group, default_course, sort_order)
     cat_specs = [
-        ("starters", "Starters", "appetizers", 1),
-        ("mains", "Mains", "mains", 2),
-        ("pizza", "Wood-Fired", "mains", 3),
-        ("drinks", "Drinks & Bar", "drinks", 4),
-        ("desserts", "Desserts", "desserts", 5),
+        ("starters", "Starters", "appetizers", 1, 1),
+        ("mains", "Mains", "mains", 2, 2),
+        ("pizza", "Wood-Fired", "mains", 2, 3),
+        ("drinks", "Drinks & Bar", "drinks", 0, 4),
+        ("desserts", "Desserts", "desserts", 3, 5),
     ]
     cat_map: dict[str, MenuCategory] = {}
-    for slug, name, rgroup, order in cat_specs:
-        c = MenuCategory(slug=slug, name=name, report_group=rgroup, sort_order=order)
+    for slug, name, rgroup, dcourse, order in cat_specs:
+        c = MenuCategory(
+            slug=slug,
+            name=name,
+            report_group=rgroup,
+            default_course=dcourse,
+            sort_order=order,
+        )
         db.add(c)
         cat_map[slug] = c
     db.flush()
@@ -324,6 +330,7 @@ def seed_database(db: Session) -> None:
                     menu_item_id=mi.id,
                     name=mi.name,
                     course=course,
+                    course_order=mi.category.default_course,
                     report_group=mi.category.report_group,
                     station=mi.station,
                     qty=qty,

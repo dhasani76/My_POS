@@ -1,11 +1,20 @@
 import { X, Plus, Minus, AlertTriangle, Check } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
+const COURSE_OPTIONS = [
+  { value: 0, label: 'Drinks & Bar' },
+  { value: 1, label: '1st Course' },
+  { value: 2, label: '2nd Course' },
+  { value: 3, label: '3rd Course' },
+  { value: 4, label: '4th Course' },
+];
+
 export default function ModifierModal({ item, modifierGroups = [], onConfirm, onClose }) {
   const [selectedSingle, setSelectedSingle] = useState({});
   const [selectedMulti, setSelectedMulti] = useState({});
   const [note, setNote] = useState('');
   const [qty, setQty] = useState(1);
+  const [courseOrder, setCourseOrder] = useState(2);
 
   const attachedGroups = item
     ? modifierGroups.filter((g) => item.modifier_group_ids?.includes(g.id))
@@ -23,6 +32,7 @@ export default function ModifierModal({ item, modifierGroups = [], onConfirm, on
     setSelectedMulti({});
     setNote('');
     setQty(1);
+    setCourseOrder(item.default_course ?? 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id]);
 
@@ -59,6 +69,7 @@ export default function ModifierModal({ item, modifierGroups = [], onConfirm, on
       modifiers: modStrings,
       extra_price: Number(extraPrice.toFixed(2)),
       note: note.trim() || null,
+      course_order: courseOrder,
     });
   };
 
@@ -186,6 +197,37 @@ export default function ModifierModal({ item, modifierGroups = [], onConfirm, on
               )}
             </div>
           ))}
+
+          {/* Course Selector */}
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                Ticket Course
+              </h3>
+              <span className="text-xs text-stone-400">
+                Default from category
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {COURSE_OPTIONS.map((c) => {
+                const active = courseOrder === c.value;
+                return (
+                  <button
+                    key={c.value}
+                    type="button"
+                    onClick={() => setCourseOrder(c.value)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      active
+                        ? 'border-[#D95D39] bg-[#FDF0EC] text-[#B54220] dark:bg-[#D95D39]/20 dark:text-[#F89C7F]'
+                        : 'border-[#E5E2DA] bg-white text-stone-600 hover:bg-stone-50 dark:border-[#2B2724] dark:bg-[#201E1B] dark:text-stone-300'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Kitchen Note */}
           <div>

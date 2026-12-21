@@ -33,12 +33,22 @@ def recalculate_order(order: Order, db: Session) -> None:
     order.total = round(discounted_sub + tax + (order.tip or 0.0), 2)
 
 
+COURSE_LABELS = {
+    0: "Drinks & Bar",
+    1: "1st Course",
+    2: "2nd Course",
+    3: "3rd Course",
+    4: "4th Course",
+}
+
+
 def serialize_order_item(item: OrderItem) -> OrderItemOut:
     return OrderItemOut(
         id=item.id,
         menu_item_id=item.menu_item_id,
         name=item.name,
         course=item.course,
+        course_order=item.course_order if item.course_order is not None else 2,
         report_group=item.report_group,
         station=item.station,
         qty=item.qty,
@@ -165,12 +175,18 @@ async def add_order_item(order_id: int, payload: OrderItemCreate, db: Session = 
     if not mi.in_stock:
         raise HTTPException(status_code=400, detail=f"{mi.name} is currently 86'd (out of stock)")
 
-    course_name = payload.course or (mi.category.name if mi.category else "Mains")
+    course_order = (
+        payload.course_order
+        if payload.course_order is not None
+        else (mi.category.default_course if (mi.category and mi.category.default_course is not None) else 2)
+    )
+    course_name = payload.course or COURSE_LABELS.get(course_order, "2nd Course")
     item = OrderItem(
         order_id=order.id,
         menu_item_id=mi.id,
         name=mi.name,
         course=course_name,
+        course_order=course_order,
         report_group=mi.category.report_group if mi.category else "mains",
         station=mi.station,
         qty=payload.qty,
@@ -207,6 +223,9 @@ async def update_order_item(
         item.note = payload.note
     if payload.status is not None:
         item.status = payload.status
+    if payload.course_order is not None:
+        item.course_order = payload.course_order
+        item.course = COURSE_LABELS.get(payload.course_order, item.course)
 
     db.flush()
     db.refresh(order)

@@ -158,13 +158,38 @@ class CategoryOut(BaseModel):
     slug: str
     name: str
     report_group: str
+    default_course: int = 2
+    parent_id: Optional[int] = None
+    parent_name: Optional[str] = None
     sort_order: int
     item_count: int = 0
+    direct_item_count: int = 0
+    subcategories: list["CategoryOut"] = []
+
+
+CategoryOut.model_rebuild()
 
 
 class CategoryCreate(BaseModel):
-    name: str = Field(..., min_length=2, max_length=100)
-    report_group: str = "mains"  # appetizers | mains | drinks | desserts
+    name: str = Field(..., min_length=1, max_length=100)
+    report_group: Optional[str] = None  # appetizers | mains | drinks | desserts
+    default_course: Optional[int] = Field(default=None, ge=0, le=4)
+    parent_id: Optional[int] = None
+
+
+class CategoryUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    report_group: Optional[str] = None
+    default_course: Optional[int] = Field(default=None, ge=0, le=4)
+    parent_id: Optional[int] = None
+    clear_parent: bool = False
+    sort_order: Optional[int] = None
+
+
+class CategoryReorderRequest(BaseModel):
+    sort_mode: Optional[str] = None  # custom | alphabetical
+    parent_id: Optional[int] = None  # null for top-level categories, or parent category id for subcategories
+    ordered_ids: list[int] = Field(default_factory=list)
 
 
 class MenuItemOut(BaseModel):
@@ -175,6 +200,9 @@ class MenuItemOut(BaseModel):
     category_id: int
     category_slug: str
     category_name: str
+    parent_category_id: Optional[int] = None
+    parent_category_slug: Optional[str] = None
+    default_course: int = 2
     report_group: str
     price: float
     cost: float
@@ -233,12 +261,14 @@ class OrderItemCreate(BaseModel):
     extra_price: float = Field(default=0.0, ge=0)
     note: Optional[str] = None
     course: Optional[str] = None
+    course_order: Optional[int] = Field(default=None, ge=0, le=4)
 
 
 class OrderItemUpdate(BaseModel):
     qty: Optional[int] = Field(default=None, ge=1)
     note: Optional[str] = None
     status: Optional[str] = None
+    course_order: Optional[int] = Field(default=None, ge=0, le=4)
 
 
 class OrderItemOut(BaseModel):
@@ -246,6 +276,7 @@ class OrderItemOut(BaseModel):
     menu_item_id: Optional[int]
     name: str
     course: str
+    course_order: int = 2
     report_group: str
     station: str
     qty: int
@@ -307,6 +338,7 @@ class SettingsOut(BaseModel):
     address: str
     tax_rate: float
     tip_presets: list[int]
+    category_sort_mode: str = "custom"
     receipt_footer: str
 
 
@@ -316,4 +348,5 @@ class SettingsUpdate(BaseModel):
     address: Optional[str] = None
     tax_rate: Optional[float] = Field(default=None, ge=0, le=0.5)
     tip_presets: Optional[list[int]] = None
+    category_sort_mode: Optional[str] = None
     receipt_footer: Optional[str] = None

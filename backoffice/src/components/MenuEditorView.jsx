@@ -33,13 +33,24 @@ export default function MenuEditorView({
   const [editingItem, setEditingItem] = useState(null);
 
   const filteredItems = menuItems.filter((item) => {
-    const matchCat = categorySlug === 'all' || item.category_slug === categorySlug;
+    const matchCat =
+      categorySlug === 'all' ||
+      item.category_slug === categorySlug ||
+      item.parent_category_slug === categorySlug;
     const matchSearch =
       !search.trim() ||
       item.name.toLowerCase().includes(search.toLowerCase()) ||
       item.sku.toLowerCase().includes(search.toLowerCase());
     return matchCat && matchSearch;
   });
+
+  const flatCategoryOptions = categories.flatMap((cat) => [
+    { id: cat.id, label: cat.name },
+    ...(cat.subcategories || []).map((sub) => ({
+      id: sub.id,
+      label: `${cat.name} → ${sub.name}`,
+    })),
+  ]);
 
   const avgMargin =
     menuItems.length > 0
@@ -209,24 +220,42 @@ export default function MenuEditorView({
                 {categories.map((cat) => {
                   const active = categorySlug === cat.slug;
                   return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCategorySlug(cat.slug)}
-                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-white text-stone-900 shadow-2xs border border-[#E5E2DA] dark:bg-[#22201D] dark:text-stone-100 dark:border-[#34302C]'
-                          : 'text-stone-600 hover:bg-stone-200/50 dark:text-stone-400 dark:hover:bg-[#1E1C1A]'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <GripVertical className="h-3.5 w-3.5 text-stone-300 dark:text-stone-600" />
-                        <span>{cat.name}</span>
-                      </span>
-                      <span className="font-mono text-[11px] text-stone-400">
-                        {cat.item_count}
-                      </span>
-                    </button>
+                    <div key={cat.id} className="space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCategorySlug(cat.slug)}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-white text-stone-900 shadow-2xs border border-[#E5E2DA] dark:bg-[#22201D] dark:text-stone-100 dark:border-[#34302C]'
+                            : 'text-stone-600 hover:bg-stone-200/50 dark:text-stone-400 dark:hover:bg-[#1E1C1A]'
+                        }`}
+                      >
+                        <span className="truncate">{cat.name}</span>
+                        <span className="font-mono text-[11px] text-stone-400">
+                          {cat.item_count}
+                        </span>
+                      </button>
+                      {(cat.subcategories || []).map((sub) => {
+                        const subActive = categorySlug === sub.slug;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => setCategorySlug(sub.slug)}
+                            className={`flex w-full items-center justify-between rounded-lg py-1.5 pr-3 pl-6 text-[11px] font-medium transition-all cursor-pointer ${
+                              subActive
+                                ? 'bg-white text-[#B54220] shadow-2xs border border-[#D95D39]/40 dark:bg-[#22201D] dark:text-[#F89C7F]'
+                                : 'text-stone-500 hover:bg-stone-200/40 dark:text-stone-400 dark:hover:bg-[#1E1C1A]'
+                            }`}
+                          >
+                            <span className="truncate">↳ {sub.name}</span>
+                            <span className="font-mono text-[10px] text-stone-400">
+                              {sub.direct_item_count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </div>
@@ -507,9 +536,9 @@ export default function MenuEditorView({
                     }
                     className="w-full rounded-xl border border-[#E5E2DA] bg-[#FAF9F6] px-3 py-2.5 text-xs font-semibold text-stone-800 dark:border-[#2B2724] dark:bg-[#121110] dark:text-stone-100"
                   >
-                    {categories.map((c) => (
+                    {flatCategoryOptions.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {c.label}
                       </option>
                     ))}
                   </select>

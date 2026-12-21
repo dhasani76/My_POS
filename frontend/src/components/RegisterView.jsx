@@ -23,6 +23,14 @@ import CheckoutModal from './CheckoutModal';
 
 const MODES = ['Dine-In', 'Takeout', 'Delivery'];
 
+const COURSE_META = {
+  0: { label: 'Drinks & Bar', subtitle: 'Beverages' },
+  1: { label: '1st Course', subtitle: 'Appetizers & Salads' },
+  2: { label: '2nd Course', subtitle: 'Mains' },
+  3: { label: '3rd Course', subtitle: 'Desserts' },
+  4: { label: '4th Course', subtitle: 'Specials' },
+};
+
 const TAG_STYLES = {
   V: 'bg-emerald-100/90 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/70',
   GF: 'bg-amber-100/90 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800/70',
@@ -46,6 +54,7 @@ export default function RegisterView({
   onCheckoutOrder,
 }) {
   const [selectedCategory, setSelectedCategory] = useState('all');
+  const [selectedSubcategory, setSelectedSubcategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [previewItem, setPreviewItem] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -54,16 +63,32 @@ export default function RegisterView({
 
   const popularCount = menuItems.filter((i) => i.popular).length;
   const categoryPills = [
-    { slug: 'all', name: 'All Items', count: menuItems.length },
-    { slug: 'popular', name: 'Popular', count: popularCount },
-    ...categories.map((c) => ({ slug: c.slug, name: c.name, count: c.item_count })),
+    { slug: 'all', name: 'All Items', count: menuItems.length, subcategories: [] },
+    { slug: 'popular', name: 'Popular', count: popularCount, subcategories: [] },
+    ...categories.map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      count: c.item_count,
+      subcategories: c.subcategories || [],
+    })),
   ];
 
+  const activeCategoryObj = categoryPills.find((c) => c.slug === selectedCategory);
+  const activeSubcategories = activeCategoryObj?.subcategories || [];
+
   const filteredItems = menuItems.filter((item) => {
-    const matchesCat =
-      selectedCategory === 'all' ||
-      (selectedCategory === 'popular' && item.popular) ||
-      item.category_slug === selectedCategory;
+    let matchesCat = false;
+    if (selectedCategory === 'all') {
+      matchesCat = true;
+    } else if (selectedCategory === 'popular') {
+      matchesCat = item.popular;
+    } else if (selectedSubcategory !== 'all') {
+      matchesCat = item.category_slug === selectedSubcategory;
+    } else {
+      matchesCat =
+        item.category_slug === selectedCategory ||
+        item.parent_category_slug === selectedCategory;
+    }
     const matchesQuery =
       !searchQuery.trim() ||
       item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -177,7 +202,10 @@ export default function RegisterView({
               <button
                 key={cat.slug}
                 type="button"
-                onClick={() => setSelectedCategory(cat.slug)}
+                onClick={() => {
+                  setSelectedCategory(cat.slug);
+                  setSelectedSubcategory('all');
+                }}
                 className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer border ${
                   active
                     ? 'border-[#1C1917] bg-[#1C1917] text-white shadow-xs dark:border-[#D95D39] dark:bg-[#D95D39]'
@@ -205,6 +233,46 @@ export default function RegisterView({
             );
           })}
         </div>
+
+        {/* Subcategory Pill Strip (shown when active top-level category has subcategories) */}
+        {activeSubcategories.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#E5E2DA] bg-white px-6 py-2.5 dark:border-[#2B2724] dark:bg-[#1A1816] shrink-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 mr-1">
+              {activeCategoryObj.name}:
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedSubcategory('all')}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                selectedSubcategory === 'all'
+                  ? 'bg-[#FDF0EC] text-[#B54220] border border-[#D95D39]/40 dark:bg-[#D95D39]/20 dark:text-[#F89C7F]'
+                  : 'bg-[#FAF9F6] text-stone-600 border border-[#E5E2DA] hover:bg-stone-100 dark:bg-[#121110] dark:border-[#2B2724] dark:text-stone-300'
+              }`}
+            >
+              All {activeCategoryObj.name}
+            </button>
+            {activeSubcategories.map((sub) => {
+              const subActive = selectedSubcategory === sub.slug;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setSelectedSubcategory(sub.slug)}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer border ${
+                    subActive
+                      ? 'bg-[#FDF0EC] text-[#B54220] border-[#D95D39]/50 dark:bg-[#D95D39]/20 dark:text-[#F89C7F]'
+                      : 'bg-[#FAF9F6] text-stone-600 border-[#E5E2DA] hover:bg-stone-100 dark:bg-[#121110] dark:border-[#2B2724] dark:text-stone-300'
+                  }`}
+                >
+                  <span>{sub.name}</span>
+                  <span className="font-mono text-[10px] opacity-75">
+                    {sub.direct_item_count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Menu Cards Grid */}
         <div className="flex-1 overflow-y-auto p-6">
@@ -359,8 +427,8 @@ export default function RegisterView({
           </div>
         </div>
 
-        {/* Line Items List */}
-        <div className="flex-1 overflow-y-auto px-5 py-3 divide-y divide-[#F0EEE8] dark:divide-[#262320]">
+        {/* Line Items List — Grouped by Course with Horizontal Divider Lines */}
+        <div className="flex-1 overflow-y-auto px-5 py-3">
           {!activeOrder || activeOrder.items.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center text-stone-400 py-12">
               <p className="text-sm font-semibold text-stone-500 dark:text-stone-400">
@@ -371,94 +439,124 @@ export default function RegisterView({
               </p>
             </div>
           ) : (
-            activeOrder.items.map((line) => {
-              const lineTotal = (line.unit_price + line.extra_price) * line.qty;
-              const isSentOrDone = line.status === 'sent' || line.status === 'done';
-              return (
-                <div key={line.id} className="py-3.5 first:pt-1">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            isSentOrDone
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70'
-                              : 'bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70'
-                          }`}
-                        >
-                          {isSentOrDone ? (
-                            <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          ) : (
-                            <Flame className="h-2.5 w-2.5" />
-                          )}
-                          {line.status === 'done'
-                            ? 'Ready'
-                            : line.status === 'sent'
-                            ? 'Sent'
-                            : 'Unsent'}
-                        </span>
-                        <span className="text-[11px] font-medium text-stone-400 dark:text-stone-500">
-                          {line.course}
-                        </span>
-                      </div>
+            (() => {
+              const grouped = new Map();
+              activeOrder.items.forEach((line) => {
+                const key = line.course_order ?? 2;
+                if (!grouped.has(key)) grouped.set(key, []);
+                grouped.get(key).push(line);
+              });
+              const sortedCourses = Array.from(grouped.entries()).sort(
+                ([a], [b]) => a - b
+              );
 
-                      <h3 className="mt-1.5 text-sm font-semibold text-stone-900 dark:text-stone-100 leading-snug">
-                        {line.name}
-                      </h3>
-
-                      {line.modifiers.length > 0 && (
-                        <ul className="mt-1 space-y-0.5">
-                          {line.modifiers.map((mod) => (
-                            <li
-                              key={mod}
-                              className="text-xs text-stone-500 dark:text-stone-400 pl-2 border-l-2 border-stone-200 dark:border-stone-700"
-                            >
-                              {mod}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {line.note && (
-                        <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-50 border border-rose-200/80 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:border-rose-800/70 dark:text-rose-300">
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span>{line.note}</span>
-                        </div>
-                      )}
+              return sortedCourses.map(([courseKey, lines], groupIdx) => {
+                const meta = COURSE_META[courseKey] || {
+                  label: `Course ${courseKey}`,
+                  subtitle: '',
+                };
+                return (
+                  <div key={courseKey} className={groupIdx > 0 ? 'mt-4' : ''}>
+                    {/* Horizontal Course Separator Line */}
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <div className="h-[1.5px] flex-1 bg-stone-300 dark:bg-[#3A3530]" />
+                      <span className="shrink-0 rounded-full border border-[#E5E2DA] bg-[#FAF9F6] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-600 dark:border-[#332F2C] dark:bg-[#121110] dark:text-stone-300">
+                        {meta.label}
+                      </span>
+                      <div className="h-[1.5px] flex-1 bg-stone-300 dark:bg-[#3A3530]" />
                     </div>
 
-                    <div className="flex flex-col items-end gap-2 shrink-0">
-                      <span className="font-mono text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
-                        ${lineTotal.toFixed(2)}
-                      </span>
-                      <div className="flex items-center gap-1 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-0.5 dark:border-[#2B2724] dark:bg-[#121110]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            line.qty > 1
-                              ? onUpdateItemQty(line.id, line.qty - 1)
-                              : onRemoveItem(line.id)
-                          }
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-stone-600 hover:bg-white dark:text-stone-300 dark:hover:bg-[#24211E] cursor-pointer"
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="w-5 text-center font-mono text-xs font-bold text-stone-900 dark:text-stone-100 tabular-nums">
-                          {line.qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateItemQty(line.id, line.qty + 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-stone-600 hover:bg-white dark:text-stone-300 dark:hover:bg-[#24211E] cursor-pointer"
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
+                    <div className="divide-y divide-[#F0EEE8] dark:divide-[#262320]">
+                      {lines.map((line) => {
+                        const lineTotal = (line.unit_price + line.extra_price) * line.qty;
+                        const isSentOrDone = line.status === 'sent' || line.status === 'done';
+                        return (
+                          <div key={line.id} className="py-3 first:pt-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      isSentOrDone
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70'
+                                        : 'bg-amber-50 text-amber-800 border border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/70'
+                                    }`}
+                                  >
+                                    {isSentOrDone ? (
+                                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                                    ) : (
+                                      <Flame className="h-2.5 w-2.5" />
+                                    )}
+                                    {line.status === 'done'
+                                      ? 'Ready'
+                                      : line.status === 'sent'
+                                      ? 'Sent'
+                                      : 'Unsent'}
+                                  </span>
+                                </div>
+
+                                <h3 className="mt-1.5 text-sm font-semibold text-stone-900 dark:text-stone-100 leading-snug">
+                                  {line.name}
+                                </h3>
+
+                                {line.modifiers.length > 0 && (
+                                  <ul className="mt-1 space-y-0.5">
+                                    {line.modifiers.map((mod) => (
+                                      <li
+                                        key={mod}
+                                        className="text-xs text-stone-500 dark:text-stone-400 pl-2 border-l-2 border-stone-200 dark:border-stone-700"
+                                      >
+                                        {mod}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+
+                                {line.note && (
+                                  <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-50 border border-rose-200/80 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:bg-rose-950/60 dark:border-rose-800/70 dark:text-rose-300">
+                                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                    <span>{line.note}</span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex flex-col items-end gap-2 shrink-0">
+                                <span className="font-mono text-sm font-bold text-stone-900 dark:text-stone-100 tabular-nums">
+                                  ${lineTotal.toFixed(2)}
+                                </span>
+                                <div className="flex items-center gap-1 rounded-lg border border-[#E5E2DA] bg-[#FAF9F6] p-0.5 dark:border-[#2B2724] dark:bg-[#121110]">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      line.qty > 1
+                                        ? onUpdateItemQty(line.id, line.qty - 1)
+                                        : onRemoveItem(line.id)
+                                    }
+                                    className="flex h-6 w-6 items-center justify-center rounded-md text-stone-600 hover:bg-white dark:text-stone-300 dark:hover:bg-[#24211E] cursor-pointer"
+                                  >
+                                    <Minus className="h-3 w-3" />
+                                  </button>
+                                  <span className="w-5 text-center font-mono text-xs font-bold text-stone-900 dark:text-stone-100 tabular-nums">
+                                    {line.qty}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateItemQty(line.id, line.qty + 1)}
+                                    className="flex h-6 w-6 items-center justify-center rounded-md text-stone-600 hover:bg-white dark:text-stone-300 dark:hover:bg-[#24211E] cursor-pointer"
+                                  >
+                                    <Plus className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              });
+            })()
           )}
         </div>
 

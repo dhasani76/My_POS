@@ -35,6 +35,7 @@ class RestaurantSettings(Base):
     address = Column(String(255), nullable=False, default="214 Mercer Street, New York, NY 10012")
     tax_rate = Column(Float, nullable=False, default=0.0825)
     tip_presets_json = Column(Text, nullable=False, default='[15, 18, 20, 25]')
+    category_sort_mode = Column(String(32), nullable=False, default="custom")  # custom | alphabetical
     receipt_footer = Column(
         String(255),
         nullable=False,
@@ -107,8 +108,12 @@ class MenuCategory(Base):
     slug = Column(String(64), unique=True, nullable=False, index=True)
     name = Column(String(100), nullable=False)
     report_group = Column(String(32), nullable=False, default="mains")  # appetizers | mains | drinks | desserts
+    default_course = Column(Integer, nullable=False, default=2)  # 0=Drinks, 1=1st Course, 2=2nd Course, 3=3rd Course, 4=4th Course
+    parent_id = Column(Integer, ForeignKey("menu_categories.id", ondelete="CASCADE"), nullable=True, index=True)
     sort_order = Column(Integer, nullable=False, default=0)
 
+    parent = relationship("MenuCategory", remote_side=[id], back_populates="subcategories")
+    subcategories = relationship("MenuCategory", back_populates="parent", cascade="all, delete-orphan")
     items = relationship("MenuItem", back_populates="category", cascade="all, delete-orphan")
 
 
@@ -204,7 +209,8 @@ class OrderItem(Base):
     order_id = Column(Integer, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
     menu_item_id = Column(Integer, ForeignKey("menu_items.id", ondelete="SET NULL"), nullable=True)
     name = Column(String(140), nullable=False)
-    course = Column(String(60), nullable=False, default="Course 1")
+    course = Column(String(60), nullable=False, default="2nd Course")
+    course_order = Column(Integer, nullable=False, default=2)
     report_group = Column(String(32), nullable=False, default="mains")  # appetizers|mains|drinks|desserts
     station = Column(String(60), nullable=False, default="Hot Line")
     qty = Column(Integer, nullable=False, default=1)

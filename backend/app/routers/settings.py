@@ -15,6 +15,7 @@ def serialize_settings(s: RestaurantSettings) -> SettingsOut:
         address=s.address,
         tax_rate=s.tax_rate,
         tip_presets=json.loads(s.tip_presets_json or "[15, 18, 20, 25]"),
+        category_sort_mode=s.category_sort_mode or "custom",
         receipt_footer=s.receipt_footer,
     )
 
@@ -47,6 +48,9 @@ def update_settings(payload: SettingsUpdate, db: Session = Depends(get_db)):
         s.tax_rate = payload.tax_rate
     if payload.tip_presets is not None:
         s.tip_presets_json = json.dumps(payload.tip_presets)
+    if payload.category_sort_mode is not None:
+        if payload.category_sort_mode in ("custom", "alphabetical"):
+            s.category_sort_mode = payload.category_sort_mode
     if payload.receipt_footer is not None:
         s.receipt_footer = payload.receipt_footer.strip()
 

@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   Map,
+  FolderTree,
   UtensilsCrossed,
   Users,
   BarChart3,
@@ -17,12 +18,13 @@ export default function Sidebar({
   onSelectView,
   darkMode,
   onToggleDarkMode,
-  counts = { floors: 0, menu: 0, staff: 0, devices: 0 },
+  counts = { floors: 0, categories: 0, menu: 0, staff: 0, devices: 0 },
   onRefreshAll,
 }) {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'floors', label: 'Floors & Tables', icon: Map, badge: String(counts.floors) },
+    { id: 'categories', label: 'Categories', icon: FolderTree, badge: String(counts.categories) },
     { id: 'menu', label: 'Menu & Modifiers', icon: UtensilsCrossed, badge: String(counts.menu) },
     { id: 'staff', label: 'Staff & Roles', icon: Users, badge: String(counts.staff) },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
